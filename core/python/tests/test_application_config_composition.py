@@ -820,3 +820,151 @@ def test_agent_application_rejects_invalid_variants(tmp_path) -> None:
             str(tmp_path / "sessions"),
             core_factory=AgentCore,
         )
+
+
+def test_override_policy_is_inherited_and_can_be_refined_or_reset() -> None:
+    source = {
+        "providers": {
+            "p": {
+                "$merge": {"deep": ["options", "headers"]},
+                "options": {
+                    "$merge": {"shallow": ["thinking"]},
+                    "thinking": {"type": "enabled", "budget": 32},
+                    "seed": 42,
+                },
+                "headers": {"provider": True},
+            }
+        },
+        "agents": {
+            "a": {
+                "provider": "p",
+                "$merge": {"shallow": ["headers"]},
+                "headers": {"agent": True},
+                "options": {"effort": "medium"},
+            }
+        },
+    }
+    before = deepcopy(source)
+    base = build_agent_config(source, "a")
+    assert "$merge" not in base and "$merge" not in base["options"]
+    session = {
+        "$merge": {"deep": ["headers"]},
+        "headers": {"session": True},
+        "options": {"temperature": 0.2},
+    }
+    request = {
+        "headers": {"request": True},
+        "options": {"effort": "high", "thinking": {"type": "off"}},
+    }
+    resolved = resolve_request_config(base, request, session_overrides=session)
+    assert resolved == {
+        "provider": "p",
+        "headers": {"agent": True, "session": True, "request": True},
+        "options": {"seed": 42, "effort": "high", "temperature": 0.2, "thinking": {"type": "off"}},
+    }
+    replacement = resolve_request_config(
+        base, {**request, "$merge": "shallow"}, session_overrides=session
+    )
+    assert replacement == {"provider": "p", **request}
+    assert resolve_request_config(base, request)["headers"] == {"request": True}
+    assert resolve_request_config(base, None)["options"]["thinking"]["budget"] == 32
+    assert source == before
+
+
+def test_session_reset_does_not_restore_agent_defaults() -> None:
+    base = {"$merge": "deep", "options": {"old": True}, "items": [1]}
+    assert resolve_request_config(
+        base, {"options": {"new": 2}, "items": [2]}, session_overrides={"options": None}
+    ) == {"options": {"new": 2}, "items": [2]}
+    assert resolve_request_config(base, {"options": None})["options"] is None
+    session = {"$merge": {"shallow": ["options"]}, "options": {"stored": True}}
+    assert resolve_request_config(
+        base, {"$merge": {"deep": ["options"]}, "options": {"new": 2}}, session_overrides=session
+    )["options"] == {"stored": True, "new": 2}
+
+
+def test_mixin_and_variant_policies_are_local_to_their_overlays() -> None:
+    resolved, errors = resolve_config_mixins(
+        {
+            "mixins": {"m": {"$merge": "deep", "options": {"a": 1}}},
+            "agents": {
+                "a": {
+                    "provider": "p",
+                    "mixin_refs": ["m"],
+                    "$variants": [
+                        {"$when": {"model": "v"}, "$merge": "deep", "options": {"b": 2}},
+                    ],
+                }
+            },
+        }
+    )
+    assert not errors
+    base = build_agent_config(resolved, "a")
+    assert resolve_request_config(base, {"model": "v"})["options"] == {"a": 1, "b": 2}
+    assert resolve_request_config(base, {"model": "v", "options": {"c": 3}})["options"] == {"c": 3}
+
+
+@pytest.mark.parametrize("policy", [{"default": []}, "bad", {"deep": ["x"], "shallow": ["x"]}])
+def test_bad_request_policy_identifies_its_path(policy) -> None:
+    with pytest.raises(ValueError, match=r"overrides\.\$merge"):
+        resolve_request_config({}, {"$merge": policy})
+
+
+def test_override_layers_refine_key_modes_without_leaking_to_later_requests() -> None:
+    base = {
+        "$merge": {"deep": ["options", "a.b"]},
+        "options": {"child": {"base": 1}, "keep": True},
+        "a.b": {"base": True},
+        "$variants": [
+            {"$when": {"model": "v"}, "$merge": "shallow", "options": {"variant": True}},
+        ],
+    }
+    session = {"model": "v", "options": {"child": {"stored": 2}}}
+    request = {
+        "$merge": {"default": "shallow"},
+        "options": {"$merge": {"shallow": ["child"]}, "child": {"request": 3}},
+        "a.b": {"other": True},
+    }
+    result = resolve_request_config(base, request, session_overrides=session)
+    assert result["options"] == {"variant": True, "child": {"request": 3}}
+    assert result["a.b"] == {"base": True, "other": True}
+    assert resolve_request_config(base, {"options": {"child": {"request": 3}}})["options"] == {
+        "keep": True,
+        "child": {"base": 1, "request": 3},
+    }
+
+
+def test_data_only_nested_payloads_and_arrays_remain_literal() -> None:
+    value = {"$merge": "literal", "$code": "1/0", "$include": "not-a-file"}
+    base = {"$merge": "deep", "payload": {"retained": True}}
+    assert resolve_request_config(base, {"payload": value}) == {
+        "payload": {"retained": True, **value}
+    }
+    assert resolve_request_config(base, {"$merge": "shallow", "payload": [value]}) == {
+        "payload": [value]
+    }
+    with pytest.raises(ValueError, match=r"session\.overrides\.payload\.\$merge"):
+        resolve_request_config(base, None, session_overrides={"$merge": "deep", "payload": value})
+
+
+def test_static_default_is_independent_of_unconfigured_runtime_key_modes() -> None:
+    source = {
+        "mixin_policy": {"default_merge": "deep"},
+        "providers": {"p": {"$merge": {"deep": ["options"]}, "other": {"a": 1}}},
+        "agents": {"a": {"provider": "p", "other": {"b": 2}}},
+    }
+    base = build_agent_config(source, "a")
+    assert base["other"] == {"a": 1, "b": 2}
+    assert resolve_request_config(base, {"other": {"c": 3}})["other"] == {"c": 3}
+
+
+def test_nested_only_mixin_policy_is_consumed_before_overrides() -> None:
+    source = {
+        "mixins": {"m": {"options": {"$merge": {"shallow": ["v"]}, "v": {"a": 1}}}},
+        "agents": {"a": {"provider": "p", "mixin_refs": ["m"], "$merge": "deep"}},
+    }
+    resolved, errors = resolve_config_mixins(source)
+    assert not errors
+    base = build_agent_config(resolved, "a")
+    incoming = {"options": {"v": {"b": 2}}}
+    assert resolve_request_config(base, incoming)["options"]["v"] == {"a": 1, "b": 2}

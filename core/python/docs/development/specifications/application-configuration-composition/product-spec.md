@@ -24,8 +24,8 @@ Application users need to:
 
 Application maintainers need:
 
-- one merge implementation for mixins, provider-to-agent composition, and
-  variants;
+- one merge implementation for mixins, provider-to-agent composition,
+  variants and overrides;
 - isolated condition operators that can be extended without changing provider
   or plugin code;
 - compatibility with existing mixin configurations;
@@ -81,6 +81,50 @@ Model-specific behavior uses variants:
 
 The application reevaluates the variants when the effective model changes.
 Explicit session overrides remain authoritative.
+
+## Inherited merge policies
+
+A provider or agent can specify how partial updates affect settings. The
+following provider preserves unspecified request options across agent,
+session and request updates.
+
+```json
+{
+  "provider": "example_provider",
+  "$merge": {"deep": ["request_options"]},
+  "request_options": {"thinking": {"type": "enabled"}}
+}
+```
+
+An override of `{"request_options": {"reasoning_effort": "high"}}` retains
+`thinking` and sets `reasoning_effort`. The following request replaces the
+complete options object for one request alone.
+
+```json
+{
+  "$merge": {"shallow": ["request_options"]},
+  "request_options": {"reasoning_effort": "high"}
+}
+```
+
+A session or request can include a root `"$merge": {}` to inherit the current
+policy and enable nested declarations. Without that root field, nested
+`$merge` keys in the supplied data remain literal. An override cannot declare
+executable configuration. Invalid policies fail before submission.
+
+Policies pass from provider to agent to saved session settings to one request.
+A policy object changes only its stated default and direct key assignments.
+A string policy resets the default and clears the key assignments at that
+level. With no applicable declaration, runtime overrides replace whole keys.
+Deep merging combines only objects. A scalar, array or `null` replaces its
+predecessor. A later update starts from the replacement, even after `null`.
+
+Mixin and variant policies apply to their respective overlays. A selected
+variant can contribute settings that a deep override retains. Saving a session
+setting still writes the submitted value for that key. The effective view
+applies the policy each time. Inspection and sending with the same inputs
+produce the same settings. One request cannot change the saved settings or
+the policy of a later request.
 
 ## Goals
 

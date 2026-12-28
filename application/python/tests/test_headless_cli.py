@@ -1221,3 +1221,55 @@ def test_sigint_cancels_active_cli_request(tmp_path: Path) -> None:
     assert process.returncode == 130, stderr
     assert stdout == ""
     assert "Agent request interrupted" in stderr
+
+
+def test_inherited_request_options_reach_inspection_and_provider(
+    tmp_path: Path,
+) -> None:
+    config = write_instruction_config(tmp_path / "config.json")
+    sessions = tmp_path / "sessions"
+    document = json.loads(config.read_text())
+    provider = document["providers"]["echo"]
+    provider["$merge"] = {"deep": ["request_options"]}
+    provider["request_options"] = {"reasoning": {"effort": "medium"}}
+    document["agents"]["alpha"]["request_options"] = {"model": "agent-model"}
+    config.write_text(json.dumps(document))
+    overrides = {"request_options": {"reasoning": {"effort": "high"}}}
+    with open_runtime(config_path=config, session_root=sessions) as runtime:
+        preview = runtime.inspect_run(agent_id="alpha", overrides=overrides)
+        assert preview.model == "agent-model"
+        assert preview.reasoning_settings["reasoning_effort"] == "high"
+        persisted = runtime.run("Hello", agent_id="alpha", overrides=overrides)
+        ephemeral = runtime.run(
+            "Hello", agent_id="alpha", overrides=overrides, persistence="ephemeral"
+        )
+        for result in (persisted, ephemeral):
+            assert result.status == "succeeded", result.error
+            sent = json.loads(result.output_text)
+            assert sent["model"] == preview.model
+            assert sent["reasoning_effort"] == "high"
+        follow = runtime.run("Again", session_id=persisted.session_id)
+        assert json.loads(follow.output_text)["reasoning_effort"] == "medium"
+    for arguments, expected in [
+        ([], "agent-model"),
+        (["--set", '$merge="shallow"'], "base-model"),
+    ]:
+        run = _run(
+            tmp_path,
+            config,
+            sessions,
+            "run",
+            "--agent",
+            "alpha",
+            *arguments,
+            "--set",
+            'request_options={"reasoning":{"effort":"high"}}',
+            "--prompt",
+            "Hello",
+            "--format",
+            "json",
+        )
+        assert run.returncode == 0, run.stderr
+        sent = json.loads(_json_stdout(run)["output_text"])
+        assert sent["model"] == expected
+        assert sent["reasoning_effort"] == "high"

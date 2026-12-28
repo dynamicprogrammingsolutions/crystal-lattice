@@ -39,11 +39,14 @@ the feature runs.
 `load_config_documents()` in `agent_app/config.py` owns static loading for
 application startup, reload and packaging. It processes placeholders in each
 trusted document, expands includes, composes mixins and validates variants.
-`build_agent_config()` combines the provider and agent.
+`build_agent_config()` combines provider and agent settings. Pass the returned
+mapping directly into `resolve_request_config()`. A plain dictionary copy or
+JSON round trip keeps the settings but loses the inherited policy metadata.
 
 `resolve_request_config()` owns [effective resolution](specifications/configuration-runtime-values.md#evaluation-order).
-It selects variants, delegates typed expression and template evaluation to
-`agent_app/config_runtime.py`, and applies explicit overrides as data.
+It selects variants using one preview of the saved and one-off layers.
+`agent_app/config_runtime.py` merges those layers over the selected settings
+and evaluates only the trusted definitions that survive.
 `AgentApplication.resolve_effective_config()` supplies the stored and one-off
 settings and the application's session-scoped memoization cache. Settings,
 inspection and tool-loop refresh all use this path.

@@ -853,6 +853,7 @@
     },
     "zai": {
       "mixin_refs": ["provider_defaults"],
+      "$merge": {"deep": ["request_options"]},
       "provider": "reference_openai_compatible",
       "base_url": "https://api.z.ai/api/coding/paas/v4",
       "endpoint_options": {

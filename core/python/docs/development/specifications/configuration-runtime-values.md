@@ -143,20 +143,18 @@ resolution starts from that same base.
 The following sequence applies with or without overrides. A variant adds
 definitions to the selected configuration and never starts another evaluation.
 
-1. Combine stored session overrides and one-request overrides as data.
-   The one-request value wins on a shared key.
-2. Use the base plus those overrides as the immutable selector. Apply
-   matching variants to the trusted base under the composition contract.
-   A selected overlay cannot change which other conditions match.
-3. Form `CONFIG` from the selected settings with explicit overrides visible.
-   Keep the selected trusted definitions separate from this input view.
-4. Evaluate the selected trusted definitions, skipping settings completely
-   masked by explicit overrides, including `null`. Resolve explicit operands
-   before their enclosing node. Load helpers only from selected trusted
-   declarations. Skip unselected and masked code even during inspection.
-5. Apply the overrides as final data at the existing whole-key boundary.
-   Return plain values without internal control or cache state. Do not send
-   the result through another interpreter pass.
+1. Preview the base with stored session settings and then one-request settings
+   under the [inherited merge policy](application-configuration-composition/technical-spec.md#policy-lifetime-and-override-data).
+2. Select variants on the trusted base using that immutable preview. One
+   variant cannot change whether another matches.
+3. Mark trusted expressions, templates and literals as atomic before applying
+   the two data layers in order. A replacement masks the entire definition.
+   A partial object update retains definitions in untouched siblings.
+4. Form `CONFIG` from the merged inputs before evaluation. Memoization uses
+   this same view. Resolve only surviving trusted definitions, including
+   their operands, and load helpers only from the selected trusted declarations.
+5. Return plain values without internal control or cache state. Override
+   data and computed results never enter the interpreter as new definitions.
 
 For example, overriding both `count` and `summary` above with `8` and
 `"Manual"` produces `"Manual"` without invoking the helper. Deleting the
@@ -214,8 +212,9 @@ mixins and selected branches, can supply runtime definitions. Treat `$code`
 source as opaque to static placeholder expansion. `${env:...}` and
 `${file:...}` keep their static roles in ordinary configuration values.
 There is no embedded `${code:...}` interpolation or separate reference
-operator. Loaded text, computed results, override payloads and native schema
-data remain data even when they resemble directives.
+operator. After explicit `$merge` policies are consumed, override values, loaded text,
+computed results and native schema data remain data even when they resemble
+directives.
 
 The existing `$raw` literal boundary must survive every interpreter pass that
 could otherwise consume its contents. This includes placeholder loading,

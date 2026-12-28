@@ -904,12 +904,8 @@ class TerminalApplication:
         """Start a request for the active session without appending a message."""
 
         session = self.session
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        request_overrides = overrides if isinstance(overrides, dict) else {}
         return self._app.start_session_request(
             session.session_id,
-            request_overrides,
             stream=stream,
         )
 
@@ -927,17 +923,11 @@ class TerminalApplication:
             self._session = self._app.save_session(session)
 
         current = self.session
-        current_metadata = (
-            current.metadata if isinstance(current.metadata, dict) else {}
-        )
-        overrides = current_metadata.get("overrides")
-        request_overrides = overrides if isinstance(overrides, dict) else {}
         started = self._app.start_session_request_with_message(
             current.session_id,
             role="user",
             content=content,
             metadata=metadata,
-            overrides=request_overrides,
             stream=stream,
         )
         loaded = self._app.load_session(current.session_id)
@@ -953,16 +943,12 @@ class TerminalApplication:
         """Run the coordinated request flow for the active session."""
 
         session = self.session
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        request_overrides = overrides if isinstance(overrides, dict) else {}
 
         def _on_checkpoint(session_obj: Session) -> None:
             self._session = session_obj
 
         result = self._app.run_session_request(
             session.session_id,
-            request_overrides,
             stream=stream,
             on_checkpoint=_on_checkpoint,
         )

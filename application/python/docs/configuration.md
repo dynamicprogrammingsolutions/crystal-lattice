@@ -17,7 +17,8 @@ The main layers are:
 Provider settings are merged into the selected agent. Mixins are expanded
 before that provider-to-agent merge. Model-selected variants are evaluated
 after the effective model override is known, and explicit session/request
-overrides apply last.
+overrides apply last. [Inherited merge policies](configuration-mixins.md#session-and-request-overrides)
+let a provider or agent preserve nested defaults when a request changes one field.
 
 The shipped Anthropic provider configurations for the terminal/HTTP app and
 embedded iOS runtime explicitly set `user_agent` to `claude-cli/2.1.280`.

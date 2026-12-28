@@ -136,6 +136,47 @@ Nested mappings can define another policy for their children:
 Key lists use direct names, not dotted paths. One key cannot appear under both
 `shallow` and `deep`.
 
+## Session and request overrides
+
+Set `$merge` once on a provider or agent to preserve selected defaults in
+later requests. For example, a provider can declare the following settings.
+
+```json
+{
+  "provider": "example_provider",
+  "$merge": {"deep": ["request_options"]},
+  "request_options": {"thinking": {"type": "enabled"}}
+}
+```
+
+With this policy, `{"request_options": {"reasoning_effort": "high"}}`
+keeps `thinking` and adds the effort. To replace the complete object for
+one request, supply both fields in that request.
+
+```json
+{
+  "$merge": {"shallow": ["request_options"]},
+  "request_options": {"reasoning_effort": "high"}
+}
+```
+
+- The provider passes its policy to the agent, then to saved session settings
+  and finally to one request. Each layer can refine individual key assignments.
+- `{"default": "shallow"}` preserves named exceptions. The string `"shallow"`
+  clears them at that level. Unconfigured runtime overrides default to shallow.
+- Saving a setting still replaces that saved key. A request can temporarily
+  override it. Arrays, scalars and `null` replace earlier values in either mode.
+- For a nested policy inside an override, include a root `"$merge": {}` to
+  keep the inherited policy and enable nested directives. Without a root
+  directive, nested `$merge` fields in an override stay literal data.
+- A mixin or variant controls its own overlay. Its policy ends with that merge.
+
+Existing providers and agents with explicit `$merge` rules now pass them to
+runtime overrides. For a request that relied on full replacement, specify
+`"$merge": "shallow"`. If the request-options feature also receives a flat
+key such as `request_options__reasoning_effort`, that key takes precedence
+over the corresponding nested field.
+
 ## Mixin application policy
 
 A mixin's own root `$merge` governs how that mixin merges into its referrer.

@@ -17,7 +17,15 @@ import os
 import importlib
 import re
 
-from .config_merge import MERGE_KEY, copy_config_value, is_literal, merge_config
+from .config_merge import (
+    MERGE_KEY,
+    MergeMode,
+    Policies,
+    copy_config_value,
+    is_literal,
+    merge_config,
+    split_merge_policies,
+)
 from .config_runtime import (
     RuntimeValueCache,
     evaluate_runtime_values,
@@ -912,6 +920,8 @@ def _strip_consumed_merge_directives(
     the same path. Overlay directives win during merging, so those keys
     provably originate from the referenced mixin.
     """
+    if is_literal(ref):
+        return
     for key, value in ref.items():
         if key == MERGE_KEY:
             target.pop(MERGE_KEY, None)
@@ -1073,12 +1083,8 @@ def resolve_config_mixins(
                 max_depth=max_depth,
                 preserve_directives=True,
             )
-            if ref_directive is not None:
-                # Consume the mixin-carried directive: it must not persist
-                # into the referrer's resolved configuration or govern any
-                # later merge action.
-                merged.pop(MERGE_KEY, None)
-                _strip_consumed_merge_directives(merged, resolved_ref)
+            # A mixin can also declare a nested policy without a root one.
+            _strip_consumed_merge_directives(merged, resolved_ref)
 
         preserve_mode = path.startswith("providers.") or path.startswith("agents.")
         local_overlay = _strip_mixin_control_keys(
@@ -1160,11 +1166,21 @@ def validate_resolved_config_variants(
     return errors
 
 
+class _AgentConfig(dict[str, Any]):
+    """Keep inherited rules with the cached base, outside its public settings."""
+
+    def __init__(self, values: JsonMapping, policies: Policies):
+        super().__init__(values)
+        self.policies = policies
+
+
 def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str, Any]:
     """Build a flat configuration dict for a given agent.
 
     Merges provider defaults and agent overrides into a single dictionary
-    suitable for passing directly to :class:`agent_core.AgentCore`.
+    suitable for passing directly to :class:`agent_core.AgentCore`. Keep the
+    result intact for ``resolve_request_config``. Copying just its dictionary
+    entries drops the inherited merge policy.
     """
 
     agents = resolved_config.get("agents") or {}
@@ -1181,37 +1197,35 @@ def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str,
 
     providers = resolved_config.get("providers") or {}
     provider_defaults = dict(providers.get(provider_name) or {})
-    policy_default = (
-        str(((resolved_config.get(_MIXIN_POLICY_KEY) or {}).get("default_merge")))
-        if (
-            isinstance(resolved_config.get(_MIXIN_POLICY_KEY), dict)
-            and (resolved_config.get(_MIXIN_POLICY_KEY) or {}).get("default_merge")
-            in {"shallow", "deep"}
-        )
+    mixin_policy = resolved_config.get(_MIXIN_POLICY_KEY)
+    policy_default: MergeMode = (
+        "deep"
+        if isinstance(mixin_policy, dict) and mixin_policy.get("default_merge") == "deep"
         else "shallow"
     )
-    agent_directive = (
-        agent_cfg.get(MERGE_KEY)
-        if MERGE_KEY in agent_cfg
-        else agent_cfg.get(_MIXIN_MERGE_KEY)
-    )
-    provider_directive = (
-        provider_defaults.get(MERGE_KEY)
-        if MERGE_KEY in provider_defaults
-        else provider_defaults.get(_MIXIN_MERGE_KEY)
-    )
-    merge_directive = (
-        agent_directive if agent_directive is not None else provider_directive
-    )
-
-    # Provider key used by AgentCore selector: prefer explicit, fallback to name
+    # The legacy root spelling remains an alias. Mixin directives were already
+    # consumed when references were expanded.
+    for layer in (provider_defaults, agent_cfg):
+        if layer.get(_MIXIN_MERGE_KEY) is not None:
+            layer.setdefault(MERGE_KEY, layer[_MIXIN_MERGE_KEY])
     provider_key = provider_defaults.get("provider") or provider_name
-
-    agent_overlay = _overlay_with_merge_directive(agent_cfg, merge_directive)
-    merged = _merge_mappings(
+    provider_values, policies = split_merge_policies(
         provider_defaults,
-        agent_overlay,
-        policy_default,
+        {},
+        path=f"providers.{provider_name}",
+        trusted=True,
+    )
+    agent_values, policies = split_merge_policies(
+        agent_cfg,
+        policies,
+        path=f"agents.{agent_id}",
+        trusted=True,
+    )
+    merged = merge_config(
+        provider_values,
+        agent_values,
+        policies=policies,
+        default_mode=policy_default,
         path=f"agents.{agent_id}",
     )
     merged["provider"] = provider_key
@@ -1222,27 +1236,43 @@ def build_agent_config(resolved_config: JsonMapping, agent_id: str) -> Dict[str,
     merged.pop("enabled", None)
     merged.pop(_MIXIN_REFS_KEY, None)
     merged.pop(_MIXIN_MERGE_KEY, None)
-    merged.pop(MERGE_KEY, None)
     # Note: enabled_plugins and force_enabled_plugins are preserved for core-layer resolution
     # (enabled_plugins is used for default_enabled=False plugins, force_enabled_plugins bypasses tag checks)
-    return merged
+    return _AgentConfig(merged, policies)
 
 
 def resolve_request_config(
     base_agent_config: JsonMapping,
     overrides: Mapping[str, Any] | None,
     *,
+    session_overrides: Mapping[str, Any] | None = None,
     cache: RuntimeValueCache | None = None,
     scope: tuple[str, ...] = (),
 ) -> Dict[str, Any]:
-    """Select trusted variants, evaluate definitions, then apply final data overrides.
+    """Select trusted variants, apply session then request settings and evaluate
+    the trusted definitions that survive both layers.
 
     Callers should treat the returned mapping as immutable.
     """
 
-    explicit_overrides = {k: v for k, v in (overrides or {}).items() if k != "$runtime"}
-    validate_script_sources(explicit_overrides.get("system_message"))
-    selector = {**base_agent_config, **explicit_overrides}
+    if isinstance(base_agent_config, _AgentConfig):
+        policies = base_agent_config.policies
+    else:
+        base_agent_config, policies = split_merge_policies(
+            base_agent_config, {}, path="agent", trusted=True
+        )
+    layers: list[tuple[dict[str, Any], Policies]] = []
+    selector = base_agent_config
+    for name, layer in (("session.overrides", session_overrides), ("overrides", overrides)):
+        if not layer:
+            continue
+        values, policies = split_merge_policies(layer, policies, path=name)
+        values.pop("$runtime", None)
+        validate_script_sources(values.get("system_message"))
+        selector = merge_config(
+            selector, values, policies=policies, default_mode="shallow", path=name
+        )
+        layers.append((values, policies))
     resolved_base, errors = resolve_config_variants(
         base_agent_config,
         selector=selector,
@@ -1261,10 +1291,7 @@ def resolve_request_config(
             for error in errors
         )
         raise ValueError(f"Invalid configuration variants: {details}")
-    evaluated = evaluate_runtime_values(
-        resolved_base, explicit_overrides, cache=cache, scope=scope
-    )
-    return {**evaluated, **explicit_overrides}
+    return evaluate_runtime_values(resolved_base, layers, cache=cache, scope=scope)
 
 
 def _import_string(path: str) -> type[Any]:

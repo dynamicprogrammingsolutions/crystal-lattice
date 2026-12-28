@@ -296,10 +296,11 @@ Request overrides are merged in this order:
 
 Explicit request overrides win on conflicts.
 
-The merged mapping is passed to `AgentApplication.send_request(...)`.
-`AgentApplication.resolve_effective_config(...)` combines it with the agent
-base configuration and uses the result for message conversion, lifecycle
-actions, provider setup, and tool preparation.
+The coordinator passes only the one-request mapping to `AgentApplication.send_request(...)`.
+`AgentApplication.resolve_effective_config(...)` applies both layers separately
+using the [inherited policy](../configuration-mixins.md#session-and-request-overrides).
+Message conversion, lifecycle actions, provider setup and tool preparation
+therefore agree even when a session has cleared an object with `null`.
 
 ### Atomic message append
 
@@ -346,7 +347,7 @@ that the rejected message was not appended.
 ## Low-level request lifecycle
 
 `AgentApplication.send_request(...)` remains the low-level generator. It
-receives a prepared core, session, base config, merged overrides, request ID,
+receives a prepared core, session, base config, one-request overrides, request ID,
 and file-state baseline.
 
 Its lifecycle is:

@@ -73,10 +73,10 @@ The resolver then:
 
 1. Starts again from the unchanged base config.
 2. Applies matching variants in order.
-3. Evaluates selected [runtime values](configuration-placeholders.md#runtime-values)
-   using ordinary settings with explicit overrides visible. A fully overridden
-   setting skips evaluation.
-4. Applies explicit session/request overrides last as data.
+3. Applies stored session settings, then one-request settings, using the
+   [inherited merge policy](configuration-mixins.md#session-and-request-overrides).
+4. Evaluates retained [runtime values](configuration-placeholders.md#runtime-values)
+   with the merged inputs visible. Replaced definitions are skipped.
 
 An earlier variant cannot make a later condition start matching. Changing the
 session model reevaluates the variants from the clean base, so settings from

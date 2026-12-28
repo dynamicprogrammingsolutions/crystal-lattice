@@ -223,10 +223,13 @@ Effective request configuration is resolved in this order:
 1. Placeholder resolution.
 2. Static mixin expansion.
 3. Provider-to-agent base composition.
-4. Preview base plus explicit overrides to build the immutable selector.
-5. Recursive variant selection and overlay application against the base.
-6. Explicit session/request overrides applied last.
-7. Configuration-language keys removed.
+4. Preview the base with saved session overrides followed by request overrides
+   to build the immutable selector.
+5. Resolve variants against the trusted base using that selector.
+6. Apply the same two override layers, in order, to the selected settings.
+7. Evaluate retained trusted definitions under the
+   [runtime-value contract](../configuration-runtime-values.md#evaluation-order)
+   and return ordinary settings without policy metadata.
 
 Variant resolution occurs even when no explicit override exists. Changing a
 session model therefore changes request options and generated UI on the next
@@ -234,6 +237,31 @@ effective-config calculation.
 
 Resolution starts from the unchanged base each time. Settings selected for a
 previous model cannot leak into another model.
+
+### Policy lifetime and override data
+
+The shared merge engine keeps policies by sequences of direct key names.
+`build_agent_config()` carries these policies on the cached base, outside
+its dictionary entries. `resolve_request_config()` accepts saved settings
+as `session_overrides` and one-request values as `overrides`. The coordinator
+passes the one-request values separately throughout admission, append, save,
+execution and refresh. Combining them in advance loses the effect of an
+intermediate replacement, such as a saved `null` followed by a partial object.
+
+At each object, a later policy object inherits the earlier default and named
+modes, replacing only explicit assignments. A string clears the named modes
+at that object. The effective provider and agent declarations govern the
+base merge and remain available for overrides. `mixin_policy.default_merge`
+governs static composition. Runtime overrides default to shallow. Mixin and
+variant policies remain local to the application of each overlay.
+
+A runtime layer recognizes a root `$merge` and then recognizes nested
+policies in its ordinary mappings. Without its own root directive the layer
+uses inherited policies and preserves nested payload keys literally. Array
+contents and literal wrappers remain opaque. Only trusted configuration can
+declare executable values. Directive validation precedes request admission
+and persistence of edited settings. Raw stored overrides retain their policy.
+Effective provider and plugin settings omit consumed declarations.
 
 ## Protected topology
 
@@ -261,7 +289,7 @@ positions:
 
 - `$variants` in traversed configuration mappings;
 - `$when` and `$merge` in variant entries;
-- `$merge` in mixin/provider/agent and nested overlay mappings;
+- `$merge` in mixins, providers, agents, overlays and opted-in override mappings;
 - `$matches` in condition expressions;
 - existing `$raw` in placeholder resolution.
 

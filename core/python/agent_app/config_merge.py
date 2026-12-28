@@ -7,12 +7,13 @@ from typing import Any, Dict, List, Literal, Mapping
 MergeMode = Literal["shallow", "deep"]
 MERGE_KEY = "$merge"
 DEFAULT_MAX_MERGE_DEPTH = 16
-_VALID_MODES = {"shallow", "deep"}
 
 
 @dataclass(frozen=True)
 class MergePolicy:
-    default: MergeMode
+    # An omitted default follows the parent at application time. Static
+    # composition and runtime overrides can have different fallbacks.
+    default: MergeMode | None
     key_modes: Mapping[str, MergeMode]
 
 
@@ -52,9 +53,7 @@ def coerce_merge_mode(
     errors: List[Dict[str, Any]],
     default: MergeMode,
 ) -> MergeMode:
-    if raw_value is None:
-        return default
-    if raw_value in _VALID_MODES:
+    if raw_value == "shallow" or raw_value == "deep":
         return raw_value
     _error(
         errors,
@@ -69,10 +68,11 @@ def parse_merge_policy(
     *,
     path: str,
     errors: List[Dict[str, Any]],
-    inherited_mode: MergeMode,
+    inherited: MergePolicy | None = None,
 ) -> MergePolicy:
+    previous = inherited or MergePolicy(None, {})
     if raw_value is None:
-        return MergePolicy(default=inherited_mode, key_modes={})
+        return previous
 
     if isinstance(raw_value, str):
         return MergePolicy(
@@ -80,7 +80,7 @@ def parse_merge_policy(
                 raw_value,
                 path=path,
                 errors=errors,
-                default=inherited_mode,
+                default=previous.default or "shallow",
             ),
             key_modes={},
         )
@@ -94,7 +94,7 @@ def parse_merge_policy(
                 "'default', 'shallow', and 'deep'"
             ),
         )
-        return MergePolicy(default=inherited_mode, key_modes={})
+        return previous
 
     unknown_keys = sorted(
         str(key)
@@ -108,18 +108,20 @@ def parse_merge_policy(
             detail=f"Unknown merge-policy key {key!r}",
         )
 
-    default_mode = coerce_merge_mode(
-        raw_value.get("default"),
-        path=f"{path}.default",
-        errors=errors,
-        default=inherited_mode,
-    )
+    default_mode = previous.default
+    if "default" in raw_value:
+        default_mode = coerce_merge_mode(
+            raw_value["default"],
+            path=f"{path}.default",
+            errors=errors,
+            default=previous.default or "shallow",
+        )
     key_modes: Dict[str, MergeMode] = {}
 
     for mode in ("shallow", "deep"):
-        raw_keys = raw_value.get(mode)
-        if raw_keys is None:
+        if mode not in raw_value:
             continue
+        raw_keys = raw_value[mode]
         if not isinstance(raw_keys, list):
             _error(
                 errors,
@@ -136,20 +138,68 @@ def parse_merge_policy(
                     detail="Merge-policy key names must be non-empty strings",
                 )
                 continue
-            previous = key_modes.get(key)
-            if previous is not None and previous != mode:
+            if key in key_modes:
                 _error(
                     errors,
                     path=key_path,
-                    detail=(
-                        f"Merge-policy key {key!r} is assigned to both "
-                        f"{previous!r} and {mode!r}"
-                    ),
+                    detail=f"Merge-policy key {key!r} is assigned more than once",
                 )
                 continue
             key_modes[key] = mode
 
-    return MergePolicy(default=default_mode, key_modes=key_modes)
+    return MergePolicy(default=default_mode, key_modes={**previous.key_modes, **key_modes})
+
+
+# A tuple of direct names keeps literal dots in provider keys unambiguous.
+PolicyPath = tuple[str, ...]
+Policies = Mapping[PolicyPath, MergePolicy]
+
+
+def split_merge_policies(
+    layer: Mapping[str, Any],
+    inherited: Policies,
+    *,
+    path: str,
+    trusted: bool = False,
+) -> tuple[dict[str, Any], Policies]:
+    """Consume declarations separately from values. Never scan ordinary payloads.
+
+    An explicit root directive opts a runtime layer into nested directives.
+    Each mapping refines its own inherited policy for its direct keys.
+    """
+    if not trusted and MERGE_KEY not in layer:
+        return dict(layer), inherited
+    policies = dict(inherited)
+    errors: list[dict[str, Any]] = []
+
+    def collect(node: Mapping[str, Any], keys: PolicyPath) -> dict[str, Any]:
+        if len(keys) > DEFAULT_MAX_MERGE_DEPTH:
+            raise ValueError(f"{path}: exceeded configuration merge depth")
+        if MERGE_KEY in node:
+            location = ".".join((path, *keys, MERGE_KEY))
+            raw = node[MERGE_KEY]
+            if raw is None:
+                raise ValueError(f"{location}: expected a merge policy")
+            policies[keys] = parse_merge_policy(
+                raw,
+                path=location,
+                errors=errors,
+                inherited=inherited.get(keys),
+            )
+        result = {}
+        for key, value in node.items():
+            if key == MERGE_KEY:
+                continue
+            if isinstance(value, Mapping) and not is_literal(value):
+                value = collect(value, (*keys, key))
+            result[key] = value
+        return result
+
+    values = collect(layer, ())
+    if errors:
+        error = errors[0]
+        raise ValueError(f"{error['path']}: {error['detail']}"[:512])
+    return values, policies
 
 
 def _resolved_overlay_value(
@@ -192,16 +242,22 @@ def merge_config(
     depth: int = 0,
     max_depth: int = DEFAULT_MAX_MERGE_DEPTH,
     preserve_directives: bool = False,
+    policies: Policies | None = None,
+    keys: PolicyPath = (),
 ) -> Dict[str, Any]:
     """Merge two config mappings using recursive parent-scoped policies.
 
     A mapping's ``$merge`` value controls how its ordinary sibling keys merge.
     ``shallow`` replaces a colliding direct value. ``deep`` recursively merges
     colliding mappings. Arrays and scalars replace in either mode.
+    With pre-parsed ``policies``, both mappings already contain only values.
+    Never treat keys in those payloads as new directives.
     """
 
     collected_errors = errors if errors is not None else []
     if depth > max_depth:
+        if policies is not None:
+            raise ValueError(f"{path}: exceeded configuration merge depth")
         _error(
             collected_errors,
             path=path or MERGE_KEY,
@@ -215,25 +271,24 @@ def merge_config(
         }
 
     effective_inherited = inherited_mode or default_mode
-    merge_path = f"{path}.{MERGE_KEY}" if path else MERGE_KEY
-    policy = parse_merge_policy(
-        overlay.get(MERGE_KEY),
-        path=merge_path,
-        errors=collected_errors,
-        inherited_mode=effective_inherited,
-    )
-
-    base_directive = base.get(MERGE_KEY)
-    overlay_directive = overlay.get(MERGE_KEY)
-    merged: Dict[str, Any] = {
-        key: copy_config_value(value) for key, value in base.items() if key != MERGE_KEY
-    }
+    if policies is None:
+        merge_path = f"{path}.{MERGE_KEY}" if path else MERGE_KEY
+        policy = parse_merge_policy(
+            overlay.get(MERGE_KEY),
+            path=merge_path,
+            errors=collected_errors,
+        )
+        merged = {key: copy_config_value(value) for key, value in base.items() if key != MERGE_KEY}
+    else:
+        # Preparsed policies let the same merge operate on opaque override data.
+        policy = policies.get(keys, MergePolicy(effective_inherited, {}))
+        merged = dict(base)
 
     for key, overlay_value in overlay.items():
-        if key == MERGE_KEY:
+        if policies is None and key == MERGE_KEY:
             continue
         key_path = f"{path}.{key}" if path else str(key)
-        mode = policy.key_modes.get(key, policy.default)
+        mode = policy.key_modes.get(key, policy.default or effective_inherited)
         base_value = merged.get(key)
 
         if (
@@ -253,9 +308,14 @@ def merge_config(
                 depth=depth + 1,
                 max_depth=max_depth,
                 preserve_directives=preserve_directives,
+                policies=policies,
+                keys=(*keys, key),
             )
             continue
 
+        if policies is not None:
+            merged[key] = overlay_value
+            continue
         merged[key] = _resolved_overlay_value(
             overlay_value,
             inherited_mode=mode,
@@ -268,9 +328,9 @@ def merge_config(
         )
 
     if preserve_directives:
-        directive = (
-            overlay_directive if overlay_directive is not None else base_directive
-        )
+        directive = overlay.get(MERGE_KEY)
+        if directive is None:
+            directive = base.get(MERGE_KEY)
         if directive is not None:
             merged[MERGE_KEY] = copy_config_value(directive)
 
@@ -305,7 +365,6 @@ def validate_merge_directives(
         value.get(MERGE_KEY),
         path=merge_path,
         errors=collected_errors,
-        inherited_mode=inherited_mode,
     )
     for key, child in value.items():
         if key == MERGE_KEY or not isinstance(child, Mapping):
@@ -315,7 +374,7 @@ def validate_merge_directives(
             child,
             path=child_path,
             errors=collected_errors,
-            inherited_mode=policy.key_modes.get(key, policy.default),
+            inherited_mode=policy.key_modes.get(key, policy.default or inherited_mode),
             depth=depth + 1,
             max_depth=max_depth,
         )
