@@ -32,23 +32,32 @@ message.
 | ----------- | ----------------------------------------------------------------------------------------------------------- |
 | `github`    | A GitHub runner, in the product's build workflow.                                                           |
 | `local`     | The machine the release is driven from. `via` may be `rosetta` for an Intel target on an Apple Silicon Mac. |
-| `container` | A Linux container on that machine.                                                                          |
+| `container` | A Linux container on that machine, built from the product's own Dockerfile.                                 |
 | `machine`   | Another computer over SSH.                                                                                  |
 
 A preset never holds an address or an account. A product's build names its
 machines through its own environment variables or options.
 
 Which environments a product can build in is the product's to say. The
-command-line tool's command (`release_cli.py`) builds `local`, `github`, and
-`machine` targets; it refuses a `container` target by name until it builds in
-one.
+command-line tool's command (`release_cli.py`) and Crystal Lattice Manage's
+(`build.py`) build in all four.
+
+**A product that builds in `container`** brings a Dockerfile next to its
+build command, and calls `scripts/build_container.py`, as both products do
+for their machines with `scripts/build_machine.py`. The image is named
+`<image>:<arch>`, is built when it is missing or older than its Dockerfile,
+and holds only what the command needs to run: what runs inside is the
+product's own build command with the commit's tree copied to it. The tool's
+is `application/python/scripts/linux.Dockerfile` (its way:
+`release_cli.py build_in_container`); the application's is
+`desktop/crystal-lattice-manage/scripts/linux.Dockerfile`.
 
 ## Products
 
-| Product                                   | Directory | Presets                                                                                                                                                |
-| ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Crystal Lattice Manage | `manage/` | `default`: the Mac bundle on the maintainer's Mac, Windows ARM64 on its machine, Linux ARM64 in the Linux container there, the two x64 targets on GitHub. |
-| The command-line tool (`crystal-lattice`) | `cli/`    | `default`: the Mac targets on the maintainer's Mac, Windows ARM64 on its machine, the other three on GitHub. `github`: everything on GitHub's runners. |
+| Product                                   | Directory | Presets                                                                                                                                                                                                                                   |
+| ----------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Crystal Lattice Manage                    | `manage/` | `default`: the Mac bundle on the maintainer's Mac, Windows ARM64 on its machine, Linux ARM64 in the Linux container there, the two x64 targets on GitHub.                                                                                 |
+| The command-line tool (`crystal-lattice`) | `cli/`    | `default`: the Mac targets on the maintainer's Mac, Windows ARM64 on its machine, the other three on GitHub. `container`: the same, with both Linux targets in the Linux container on that Mac. `github`: everything on GitHub's runners. |
 
 ## Checking a preset
 
