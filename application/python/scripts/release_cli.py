@@ -1009,11 +1009,36 @@ def watch_run(slug: str, workflow: str, run_id: str) -> None:
     watched = subprocess.run(
         ["gh", "run", "watch", run_id, "--repo", slug, "--exit-status"]
     )
-    if watched.returncode != 0:
+    if watched.returncode == 0:
+        return
+    # The watch itself can fail — this machine lost its network on
+    # 2026-12-28 while a run went on to succeed — so the run is asked.
+    url = f"https://github.com/{slug}/actions/runs/{run_id}"
+    asked = gh(
+        "run",
+        "view",
+        run_id,
+        "--repo",
+        slug,
+        "--json",
+        "status,conclusion",
+        check=False,
+    )
+    if asked.returncode != 0:
         raise ReleaseError(
-            f"the run of {workflow} ended with a failure: "
-            f"https://github.com/{slug}/actions/runs/{run_id}"
+            f"the run of {workflow} could not be followed (GitHub did not answer: "
+            f"{(asked.stderr or '').strip()[-120:]}): what it stored is what counts "
+            f"— build again, and look at {url}"
         )
+    import json
+
+    try:
+        state = json.loads(asked.stdout or "{}")
+    except json.JSONDecodeError:
+        state = {}
+    if state.get("conclusion") == "success":
+        return
+    raise ReleaseError(f"the run of {workflow} ended with a failure: {url}")
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
@@ -1203,7 +1228,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if together
         else [*lanes, *([github] if github else [])]
     )
-    done = run_lanes(ordered, together=together)
+    done = run_lanes(
+        ordered, together=together, lane_dir=release_dir(repo, commit) / "lanes"
+    )
     made = [*sorted(inside), *sorted(elsewhere), *here]
     return {
         "commit": commit,

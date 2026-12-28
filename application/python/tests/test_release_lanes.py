@@ -86,10 +86,14 @@ def test_together_every_lane_runs_at_once_and_its_output_stays_its_own(
     text = out.getvalue()
     # Each lane's lines are together under its title, not interleaved.
     for name in ("github", "machine:x", "local"):
-        block = text[text.index(f"--- {name} ---") :]
+        heading = f"--- {name} (last lines; all of it in its log) ---"
+        block = text[text.index(heading) :]
         block = block[: block.find("\n--- ", 1) if "\n--- " in block[1:] else None]
         assert f"{name}: building\n{name}: built" in block
-    assert text.index("== github: done") < text.index("--- github ---")
+    assert text.index("== github: done") < text.index(
+        "--- github (last lines; all of it in its log) ---"
+    )
+    assert text.count(": started") == 3
     # Nothing of the lanes reached the terminal while they ran.
     assert capsys.readouterr().out == ""
 
@@ -154,3 +158,26 @@ def test_the_terminal_is_restored_after_the_lanes() -> None:
         release_base.run_lanes([], together=True, log=lambda line: None)
     finally:
         assert sys.stdout is before
+
+
+def test_each_lane_writes_a_live_log_that_can_be_followed(tmp_path: Path) -> None:
+    """A build that takes three quarters of an hour must not be silent for
+    three quarters of an hour: each lane's output is written to its own
+    file while it runs, and the lane says when it starts."""
+
+    def slow():
+        print("first line")
+        time.sleep(0.2)
+        print("record: done")
+        return "made"
+
+    release_base.run_lanes(
+        [("machine:windows-arm64", slow), ("local", lambda: "here")],
+        together=True,
+        log=lambda line: None,
+        say=lambda line: None,
+        lane_dir=tmp_path,
+    )
+    written = (tmp_path / "machine_windows-arm64.log").read_text()
+    assert "first line\n" in written and "record: done\n" in written
+    assert (tmp_path / "local.log").exists()

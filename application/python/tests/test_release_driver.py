@@ -1013,3 +1013,39 @@ def test_publishing_without_making_current_and_making_current_later(
     code, out, err = command(hub, "current", "--version", "9.9.9", "--dry-run")
     assert code == 1
     assert "has no tag crystal-lattice-cli-v9.9.9" in err
+
+
+def test_a_run_that_could_not_be_followed_is_not_said_to_have_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On 2026-12-28 this Mac lost its network while it followed a build's
+    run; the run went on to succeed, and the driver said it had failed. The
+    run is asked now, and the answer or its absence is reported as what it
+    is."""
+
+    def watch(argv: list[str], **kwargs: object) -> object:
+        return type("Watched", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(release_cli.subprocess, "run", watch)
+
+    def answer(stdout: str, returncode: int = 0) -> object:
+        return type(
+            "Asked", (), {"stdout": stdout, "stderr": "", "returncode": returncode}
+        )()
+
+    monkeypatch.setattr(release_cli, "gh", lambda *a, **k: answer("", 1))
+    with pytest.raises(
+        release_cli.ReleaseError, match="could not be followed.*build again"
+    ):
+        release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+    monkeypatch.setattr(
+        release_cli, "gh", lambda *a, **k: answer('{"conclusion": "success"}')
+    )
+    release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+    monkeypatch.setattr(
+        release_cli, "gh", lambda *a, **k: answer('{"conclusion": "failure"}')
+    )
+    with pytest.raises(release_cli.ReleaseError, match="ended with a failure"):
+        release_cli.watch_run("example/crystal-lattice", "w.yml", "123")

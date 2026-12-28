@@ -1058,7 +1058,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if together
         else [*lanes, *([github] if github else [])]
     )
-    done = driver.run_lanes(ordered, together=together)
+    done = driver.run_lanes(
+        ordered, together=together, lane_dir=by_commit(commit) / "lanes"
+    )
     built = [item for title, _ in ordered if title != "github" for item in done[title]]
     return {
         "commit": commit,
