@@ -914,3 +914,100 @@ def test_carriers_that_disagree_stop_the_bump_before_anything_changes(
     with pytest.raises(SystemExit, match=r"tauri.conf.json says \['0.2.7'\]"):
         bump_version.main([])
     assert bump_version.current() == "0.2.5"
+
+
+# ---------------------------------------------------------------------------
+# Signing and notarization of the macOS bundle (the user's decision of
+# 2026-12-28: both macOS applications notarize, with one key)
+# ---------------------------------------------------------------------------
+
+
+def signing_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
+    key = tmp_path / "AuthKey_TESTKEYID.p8"
+    key.write_bytes(b"-----BEGIN PRIVATE KEY-----\n")
+    environ = {
+        "CRYSTAL_APPLE_KEY_ID": "TESTKEYID",
+        "CRYSTAL_APPLE_ISSUER_ID": "00000000-0000-0000-0000-000000000000",
+        "CRYSTAL_APPLE_KEY_PATH": str(key),
+    }
+    environ.update(overrides)
+    return {name: value for name, value in environ.items() if value != ""}
+
+
+def test_without_the_release_key_the_macos_bundle_is_unsigned() -> None:
+    assert build.signing_environment(build.TARGETS["macos"], {}) == {}
+
+
+def test_the_release_key_is_mapped_to_what_tauri_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(build, "developer_id_identity", lambda: "A" * 40)
+    env = build.signing_environment(build.TARGETS["macos"], signing_env(tmp_path))
+    assert env == {
+        "APPLE_API_KEY": "TESTKEYID",
+        "APPLE_API_ISSUER": "00000000-0000-0000-0000-000000000000",
+        "APPLE_API_KEY_PATH": str(tmp_path / "AuthKey_TESTKEYID.p8"),
+        "APPLE_SIGNING_IDENTITY": "A" * 40,
+    }
+    # An identity that is named is kept; the keychain is not asked.
+    # (The identity named above is passed through by the environment itself;
+    # nothing is added to it.)
+    named = build.signing_environment(
+        build.TARGETS["macos"], signing_env(tmp_path, APPLE_SIGNING_IDENTITY="Named")
+    )
+    assert "APPLE_SIGNING_IDENTITY" not in named
+
+
+def test_a_half_named_key_or_a_missing_key_file_stops_the_build(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(build.BuildError, match="missing: CRYSTAL_APPLE_ISSUER_ID"):
+        build.signing_environment(
+            build.TARGETS["macos"], signing_env(tmp_path, CRYSTAL_APPLE_ISSUER_ID="")
+        )
+    with pytest.raises(build.BuildError, match="names no file"):
+        build.signing_environment(
+            build.TARGETS["macos"],
+            signing_env(tmp_path, CRYSTAL_APPLE_KEY_PATH="/nowhere.p8"),
+        )
+
+
+def test_without_a_developer_id_identity_the_build_says_how_to_give_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(build, "developer_id_identity", lambda: None)
+    with pytest.raises(build.BuildError, match="APPLE_SIGNING_IDENTITY"):
+        build.signing_environment(build.TARGETS["macos"], signing_env(tmp_path))
+
+
+def test_only_the_macos_bundle_signs(tmp_path: Path) -> None:
+    for name in ("windows-arm64", "linux-arm64"):
+        assert (
+            build.signing_environment(build.TARGETS[name], signing_env(tmp_path)) == {}
+        )
+
+
+def test_the_identity_is_read_from_the_keychain_s_listing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listing = (
+        "Valid identities for development and distribution\n"
+        "  1) " + "B" * 40 + ' "Apple Distribution: Example (TEAM)"\n'
+        "  2) " + "C" * 40 + ' "Developer ID Application: Example (TEAM)"\n'
+        "  3) " + "D" * 40 + ' "Developer ID Application: Older (TEAM)"\n'
+        "     3 valid identities found\n"
+    )
+    monkeypatch.setattr(
+        build.subprocess,
+        "run",
+        lambda *a, **k: argparse.Namespace(stdout=listing, returncode=0),
+    )
+    assert build.developer_id_identity() == "C" * 40
+    monkeypatch.setattr(
+        build.subprocess,
+        "run",
+        lambda *a, **k: argparse.Namespace(
+            stdout='  1) X "Apple Development: Example"\n', returncode=0
+        ),
+    )
+    assert build.developer_id_identity() is None

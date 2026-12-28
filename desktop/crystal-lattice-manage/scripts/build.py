@@ -51,6 +51,7 @@ import json
 import os
 import platform
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -60,6 +61,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 
 # One way to reach a build machine and one way to reach a Linux container,
 # shared with the tool's release command.
@@ -378,6 +380,83 @@ def config_for(target: Target, form: str, version: str) -> str:
     return json.dumps(config)
 
 
+#: The three variables that name the App Store Connect key both macOS
+#: applications notarize with. Locally, a file such as
+#: `~/.config/crystal-lattice/apple-release.env` exports them.
+APPLE_KEY_VARIABLES = (
+    "CRYSTAL_APPLE_KEY_ID",
+    "CRYSTAL_APPLE_ISSUER_ID",
+    "CRYSTAL_APPLE_KEY_PATH",
+)
+
+
+def developer_id_identity() -> str | None:
+    """The SHA-1 of the first "Developer ID Application" identity in the
+    keychain, or None when there is none."""
+
+    listed = subprocess.run(
+        ["security", "find-identity", "-v", "-p", "codesigning"],
+        capture_output=True,
+        text=True,
+    )
+    for line in listed.stdout.splitlines():
+        found = re.match(r'\s*\d+\) ([0-9A-F]{40}) "Developer ID Application:', line)
+        if found:
+            return found.group(1)
+    return None
+
+
+def signing_environment(
+    target: Target, environ: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """What Tauri needs to sign and notarize a macOS bundle, from the
+    release's three variables; empty for any other target, and when the key
+    is not named — the bundle is then unsigned, and the release says so.
+
+    The key is the same for both macOS applications (and for the iOS
+    application's upload): `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID`
+    and `CRYSTAL_APPLE_KEY_PATH`. The identity is `APPLE_SIGNING_IDENTITY`
+    when it is given, else the keychain's "Developer ID Application"
+    identity. A runner whose keychain has no such certificate also needs
+    `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`; those pass through
+    as they are.
+    """
+
+    if target.host != "darwin":
+        return {}
+    environ = os.environ if environ is None else environ
+    given = {name: environ.get(name, "").strip() for name in APPLE_KEY_VARIABLES}
+    if not any(given.values()):
+        return {}
+    missing = [name for name, value in given.items() if not value]
+    if missing:
+        raise BuildError(
+            "signing needs all three of "
+            + ", ".join(APPLE_KEY_VARIABLES)
+            + "; missing: "
+            + ", ".join(missing)
+        )
+    key = Path(given["CRYSTAL_APPLE_KEY_PATH"]).expanduser()
+    if not key.is_file():
+        raise BuildError(f"CRYSTAL_APPLE_KEY_PATH names no file: {key}")
+    env = {
+        "APPLE_API_KEY": given["CRYSTAL_APPLE_KEY_ID"],
+        "APPLE_API_ISSUER": given["CRYSTAL_APPLE_ISSUER_ID"],
+        "APPLE_API_KEY_PATH": str(key),
+    }
+    if environ.get("APPLE_SIGNING_IDENTITY", "").strip():
+        return env
+    identity = developer_id_identity()
+    if identity is None:
+        raise BuildError(
+            'the keychain has no "Developer ID Application" identity: install the '
+            "certificate, or give APPLE_SIGNING_IDENTITY (and, on a runner without "
+            "a keychain that holds it, APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD)"
+        )
+    env["APPLE_SIGNING_IDENTITY"] = identity
+    return env
+
+
 def build_here(
     target: Target, form: str, version: str, *, disk_image: bool = True
 ) -> None:
@@ -395,6 +474,12 @@ def build_here(
     if target.host == "linux":
         # The AppImage tools mount images otherwise, which a container cannot.
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    env.update(signing_environment(target))
+    if env.get("APPLE_SIGNING_IDENTITY"):
+        say(
+            "    The bundle is signed with the keychain's Developer ID identity and "
+            "notarized with the release key; notarization waits for Apple (several minutes)."
+        )
     run([NPM, "run", "build"], cwd=PACKAGE, env=env)
     command = [
         *tauri_command(),
