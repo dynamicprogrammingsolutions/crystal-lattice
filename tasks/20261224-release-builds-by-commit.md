@@ -1507,6 +1507,26 @@ stays).
   `release-presets/cli/default.json` keeps the Linux targets on GitHub;
   `release-presets/cli/container.json` builds them in the container. This
   closes Q-70-3. *User, 2026-12-28.*
+- **D-74-1 — The website learns of a release through the download domain.**
+  "I choose the option 1." The release publishes the website's two release
+  documents to the domain and starts the website's deployment; the website's
+  build fetches them. Nothing is committed, no pull request, no bypass; the
+  rules of the `main` branch stay as they are. Closes Q-74-1. *User,
+  2026-12-28.*
+- **D-75-1 — Both macOS applications are signed and notarized with one key,
+  the App Store Connect team key; the tool's archives hold code signed for
+  distribution.** "I want notarization for both MacOS App (desktop and
+  manage as well)." The key is the one the desktop workflow already used
+  ("Crystal Lattice Fastlane"), placed by the user's convention under
+  `~/.config/crystal-lattice/`; a release on this Mac needs the key only —
+  no match repository where the keychain holds the certificate. *User,
+  2026-12-28.*
+- **D-75-2 — The environments that share nothing build together, as a
+  preset's `parallel` says; both default presets say so.** "Did you update
+  the build script to build things in parallel (at least what consumes
+  independent resources like the GH actions, windows machine and the AWS,
+  maybe configurable in the preset?" — "Ok" to doing it before the
+  application's release. *User, 2026-12-28.*
 
 ## Execution plan: one release pattern for every product (RBC-111 to RBC-119)
 
@@ -1662,6 +1682,101 @@ facts are in the supporting details above); the tool's `container`
 environment (Q-70-3, stage 11 of the first plan); the `production-sites`
 approval of this stage's pages; the user's review of the specifications,
 which they said may bring changes.
+
+## Execution plan: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
+
+Status: Approved (the user, 2026-12-28: "Build the tool's container
+environment to make it complete and used as a template for other products,
+but in the active preset, use github. Please finish this task commit
+everything and try the release on all product, so that in result we will
+have everything up to date (Also the iOS app and MacOS desktop, built on
+this computer). Then let me know the next step."; "I choose the option 1.";
+"Please guide me how to set up the keys for notarization. I want notarization
+for both MacOS App (desktop and manage as well)."; "Did you update the build
+script to build things in parallel (… maybe configurable in the preset?)".)
+
+### Design
+
+- **The container environment** (D-73-5): one shared module,
+  `scripts/build_container.py`, as `build_machine.py` is for machines. A
+  product brings a Dockerfile beside its build command; the image is
+  labelled with the digest of its sources and rebuilt when they change; the
+  commit's tree is streamed in, the product's own build command runs in the
+  container, and the result comes back as one stream and is checked here.
+  The tool's default preset keeps its Linux targets on GitHub; its
+  `container` preset builds them here.
+- **The website through the download domain** (Q-74-1, D-74-1): the release
+  workflows write the website's two release documents from what the domains
+  serve, publish them under each product's prefix as `website-release.yaml`
+  (mutable, cached for a minute, invalidated), and start the website's
+  deployment when either changed; the landing page's build fetches both
+  strictly before Astro runs, and keeps the committed copies only as the
+  fallback for a domain that does not answer. Nothing is committed and no
+  pull request is opened: the `main` branch takes changes through a pull
+  request with an approval, which a workflow cannot give itself.
+- **Signing both macOS applications with one key** (D-75-1): the key is the
+  App Store Connect team key, named by three variables
+  (`~/.config/crystal-lattice/apple-release.env` locally); the identity is
+  the keychain's "Developer ID Application". `scripts/code_signing.py`, shared:
+  recognizes code by its bytes, signs what is not signed for distribution
+  (libraries with a secure timestamp, executables also with the hardened
+  runtime and an interpreter's entitlements), notarizes (a stalled submission
+  is made again; a verdict is final), staples. The tool's Mac archives hold
+  signed code before they are archived (Apple's service looks inside an
+  archive an application carries). Manage's build hands Tauri the identity
+  and the key, then finishes what the bundler leaves out: staples the
+  application, makes the image from the stapled application without Finder,
+  signs, notarizes and staples the image. The desktop app's lane takes the
+  same three variables and signs with the keychain's certificate when no
+  match repository is named.
+- **The environments together** (`REL-039`): a preset's `parallel`; lanes in
+  `release_base.run_lanes` — GitHub first and followed last, one lane per
+  machine target and per container target, the local targets in one lane one
+  after another; each lane stores what it built, writes a live log, and a
+  failure does not stop the others but is raised with them. `-- --sequential`
+  restores one at a time. The plan says before building that the commit is
+  not on the origin when GitHub is to build part of it.
+- **Order of the releases**: the tool first (its Mac archives signed), then
+  the application from a later commit, so that its `app-with-cli` form
+  carries archives Apple accepts.
+
+### Task checklist
+
+- [x] 50.1 The shared container module; the application's build on it.
+- [x] 50.2 The tool's image, way and `container` preset; docs; real builds.
+- [x] 50.3 The application's version script (D-73-3, `REL-037`).
+- [x] 50.4 D-73-1/D-73-2 recorded; the `production-sites` approval removed;
+      the site deployed without a review (runs 52170336437, 52242809669).
+- [x] 50.5 Versions bumped; the tool's 0.2.6 released (found and fixed on
+      the way: the machine probe, the fetch from the machine, two steps
+      skipped on a tag-started run, the installers' index, the rules of
+      `main`, the Actions pull-request setting).
+- [x] 50.6 The website through the domain; proven by the tool's 0.2.7 (run
+      52378278308) and the site's deployments (52354125609, 52378639617).
+- [x] 50.7 The key verified; `apple-release.env`; the signing module; the
+      tool's archives signed (0.2.7: 64 code files in each); Manage's
+      finishing pass; the desktop lane on the keychain.
+- [x] 50.8 The environments together: lanes, the preset key, live logs, the
+      origin check, the watch wording, the retried submission.
+- [x] 50.9 The desktop app built, signed, notarized and stapled here
+      ("Ready for review: Crystal Lattice Desktop 0.9.0 (1)").
+- [~] 50.10 The application's 0.2.6: built in 27 minutes with both Mac forms
+      notarized and stapled; released (run 52393953351); its repeated
+      publication on a macOS runner (run 52395157813) to correct the index's
+      word on the Mac image's signature.
+- [ ] 50.11 The task file, the documentation, the commit, `develop`, the
+      report.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-120 | `test_build_container.py` (13 tests), `test_release_presets.py`; the real builds of `acb2e01c75c4` in the container (arm64 and amd64, records name the environment `container`) |
+| RBC-121 | `bump_version.py` and its tests; `test_the_version_is_in_one_place_and_the_carriers_agree`; the bumps 0.2.5 → 0.2.6 → 0.2.7 by the scripts |
+| RBC-122 | `test_the_website_s_release_document_is_published_to_the_domain`, `fetch-releases.test.mjs`; runs 52378278308 (the step published the documents and started the deployment), 52393953351; the live download page naming 0.2.6 and then 0.2.7 of the tool |
+| RBC-123 | `test_code_signing.py` (12), `test_release_cli.py` (the identity passed and recorded), Manage's `test_scripts.py` (40); Apple's history: the tool's archives signed → the application's `app-with-cli` accepted (submission `8b31111b`); the desktop DMG accepted (`b1535204`) and Gatekeeper's "Notarized Developer ID" on the image and the application inside it |
+| RBC-124 | `test_release_lanes.py` (6), the two driver tests of threads, the preset tests; the application's build of `d3878ef70`: GitHub 21 min, this Mac 27, the container 15, the machine 22, all at once |
+| RBC-125 | the tool's 0.2.7 (run 52378278308, smoke passed); the application's 0.2.6 (run 52393953351); the website current |
 
 ## Post-completion follow-up
 
