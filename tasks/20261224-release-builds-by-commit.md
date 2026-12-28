@@ -143,6 +143,37 @@ The first release through the new path is the tool's 0.2.5.
       for a new commit of each product through the npm command; the repeated
       publish of the application's 0.2.5 on the testing domain.
 
+- [x] **RBC-120 — The tool's `container` environment, complete and the
+  template for other products; the active preset uses GitHub** (the user,
+  2026-12-28). A product that builds in `container` brings a Dockerfile
+  beside its build command and calls the shared `scripts/build_container.py`;
+  the tool's default preset keeps its Linux targets on GitHub, and a
+  `container` preset builds them here.
+- [x] **RBC-121 — A product declares its version in one place and bumps it
+  with one script** (D-73-3, `REL-037`): the application's place is its
+  `package.json`; the tool's its `pyproject.toml`. Desktop and Mobile follow
+  in their own tasks.
+- [x] **RBC-122 — The website names a release by itself, through the
+  download domain** (Q-74-1, D-74-1): the release publishes the website's
+  two release documents to the domain and starts the website's deployment;
+  the website's build fetches them. Nothing is committed, no pull request.
+- [~] **RBC-123 — Both macOS applications are signed and notarized with one
+  key** (the user, 2026-12-28): the tool's macOS archives hold code signed
+  for distribution (so that an application carrying them can be notarized);
+  Manage's macOS bundle and disk image are signed, notarized and stapled;
+  the desktop app's lane signs with the keychain's certificate when no match
+  repository is named. Windows and Linux packages are not signed, and the
+  release says so.
+- [x] **RBC-124 — The environments that share nothing build together when
+  the preset says so** (the user, 2026-12-28: "maybe configurable in the
+  preset"): `parallel` in a preset; GitHub first and followed last; the
+  local targets one after another; each lane's output in its own live log;
+  `-- --sequential` builds one at a time (`REL-039`).
+- [~] **RBC-125 — Everything released from this task's state**: the tool
+  (0.2.7, with signed archives) released; the application's 0.2.6 released
+  with both macOS forms notarized; the desktop app built, signed and
+  notarized on this computer; the website current.
+
 ## Open requirement questions
 
 - **Q-70-1 — Which commit becomes 0.2.5?** *Answered 2026-12-24 (the

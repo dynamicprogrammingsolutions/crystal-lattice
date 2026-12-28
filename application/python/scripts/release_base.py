@@ -500,6 +500,7 @@ def run_lanes(
     results: dict[str, Any] = {}
     failures: dict[str, BaseException] = {}
     began: dict[str, float] = {}
+    ended: dict[str, float] = {}
     tell = say or log
     if lane_dir is not None:
         lane_dir.mkdir(parents=True, exist_ok=True)
@@ -517,6 +518,7 @@ def run_lanes(
         except BaseException as error:  # noqa: BLE001  # reported with the others
             failures[title] = error
         finally:
+            ended[title] = time.monotonic()
             if handle is not None:
                 handle.close()
 
@@ -547,7 +549,7 @@ def run_lanes(
             if tail.strip():
                 tell("\n".join(tail.splitlines()[-25:]))
         else:
-            minutes = (time.monotonic() - began[title]) / 60
+            minutes = (ended[title] - began[title]) / 60
             log(f"== {title}: done after {minutes:.0f} min")
     for title, _ in lanes:
         if title not in failures:

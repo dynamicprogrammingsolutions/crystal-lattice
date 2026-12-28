@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping
 from typing import Any
 from pathlib import Path
@@ -276,51 +277,73 @@ def notarize(
     key: Mapping[str, str],
     *,
     xcrun=("xcrun",),
-    timeout: int = 1800,
+    timeout: int = 900,
+    attempts: int = 3,
+    pause: int = 20,
 ) -> dict[str, Any]:
     """Give ``path`` to Apple's notarization service and wait for the
-    verdict. "Accepted" returns the service's answer; anything else is an
-    error that names the issues the service found, so that a refusal is
-    read where the build happens and not in a log elsewhere."""
+    verdict. "Accepted" returns the service's answer; a refusal is an error
+    that names the issues the service found, so that it is read where the
+    build happens and not in a log elsewhere.
+
+    A submission can stall without the service ever listing it (2026-12-28:
+    an upload that held no connection for half an hour); such an attempt —
+    no answer within ``timeout`` — is made again, up to ``attempts`` times.
+    A verdict is never asked for twice."""
 
     import json
 
-    submitted = subprocess.run(
-        [
-            *xcrun,
-            "notarytool",
-            "submit",
-            str(path),
-            "--key",
-            key["key_path"],
-            "--key-id",
-            key["key_id"],
-            "--issuer",
-            key["issuer_id"],
-            "--wait",
-            "--output-format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-    try:
-        answer: dict[str, Any] = json.loads(submitted.stdout or "{}")
-    except json.JSONDecodeError:
-        answer = {}
-    status = answer.get("status")
-    if submitted.returncode == 0 and status == "Accepted":
-        return answer
-    issues: list[str] = []
-    if answer.get("id"):
-        issues = notarization_issues(answer["id"], key, xcrun=xcrun)
-    detail = (
-        "; ".join(issues[:3]) or (submitted.stderr or submitted.stdout).strip()[-300:]
-    )
+    last = "no answer"
+    for attempt in range(1, attempts + 1):
+        try:
+            submitted = subprocess.run(
+                [
+                    *xcrun,
+                    "notarytool",
+                    "submit",
+                    str(path),
+                    "--key",
+                    key["key_path"],
+                    "--key-id",
+                    key["key_id"],
+                    "--issuer",
+                    key["issuer_id"],
+                    "--wait",
+                    "--output-format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            last = f"no answer in {timeout // 60} minutes"
+            if attempt < attempts:
+                time.sleep(pause)
+            continue
+        try:
+            answer: dict[str, Any] = json.loads(submitted.stdout or "{}")
+        except json.JSONDecodeError:
+            answer = {}
+        status = answer.get("status")
+        if submitted.returncode == 0 and status == "Accepted":
+            return answer
+        if status:
+            # The service's own verdict, or a submission it refused: final.
+            issues: list[str] = []
+            if answer.get("id"):
+                issues = notarization_issues(answer["id"], key, xcrun=xcrun)
+            detail = "; ".join(issues[:3]) or ""
+            raise SigningError(
+                f"Apple did not notarize {path.name}: {status}"
+                + (f" — {detail}" if detail else "")
+            )
+        last = (submitted.stderr or submitted.stdout).strip()[-200:] or "no answer"
+        if attempt < attempts:
+            time.sleep(pause)
     raise SigningError(
-        f"Apple did not notarize {path.name}: {status or 'no answer'}"
-        + (f" — {detail}" if detail else "")
+        f"Apple did not notarize {path.name}: the submission did not complete "
+        f"in {attempts} attempts ({last})"
     )
 
 

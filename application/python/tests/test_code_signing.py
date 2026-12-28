@@ -9,6 +9,7 @@ distribution already.
 """
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -393,3 +394,43 @@ def test_a_build_that_isolates_its_home_signs_with_the_user_s_own(
         f"home: {tmp_path / 'the-user'}"
     ]
     assert not any("--keychain" in line for line in lines)
+
+
+def test_a_submission_that_stalls_is_made_again_and_a_verdict_is_final(
+    tmp_path: Path, fake_xcrun: dict[str, Path]
+) -> None:
+    """An upload stalled without the service listing it (2026-12-28: half an
+    hour holding no connection). An attempt without an answer is made again;
+    the service's own verdict is never asked for twice."""
+
+    thing = tmp_path / "x.dmg"
+    thing.write_bytes(b"image")
+
+    def stalling(argv: list[str], **kwargs: object) -> object:
+        raise subprocess.TimeoutExpired(argv, 900)
+
+    real_run = code_signing.subprocess.run
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(code_signing.subprocess, "run", stalling)
+        patched.setattr(code_signing.time, "sleep", lambda seconds: None)
+        with pytest.raises(
+            code_signing.SigningError, match="did not complete in 2 attempts"
+        ):
+            code_signing.notarize(thing, KEY, attempts=2)
+        # Accepted on the second attempt after a stalled first one.
+        calls: list[int] = []
+
+        def once_stalled(argv: list[str], **kwargs: object) -> object:
+            calls.append(1)
+            if len(calls) == 1:
+                raise subprocess.TimeoutExpired(argv, 900)
+            return type(
+                "Done",
+                (),
+                {"returncode": 0, "stdout": '{"status": "Accepted"}', "stderr": ""},
+            )()
+
+        patched.setattr(code_signing.subprocess, "run", once_stalled)
+        assert code_signing.notarize(thing, KEY, attempts=3)["status"] == "Accepted"
+        assert len(calls) == 2
+    assert code_signing.subprocess.run is real_run
