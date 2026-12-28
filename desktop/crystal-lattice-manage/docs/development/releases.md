@@ -262,7 +262,10 @@ An application that carries the tool (`app-with-cli`) is notarized as a
 whole, and Apple's service unpacks the tool's archive to look inside: the
 archive must hold code signed for distribution, which the tool's own build
 sees to on a Mac with the same key (the tool from 0.2.7). A refusal names
-the files it is about, and stops the build.
+the files it is about, and stops the build. A submission that stalls — the
+service lists nothing of it and the upload holds no connection (seen once,
+2026-12-28) — is made again after fifteen minutes, up to three times; the
+service's verdict is never asked for twice.
 
 The Windows and Linux packages are not signed; Windows signing waits for
 the Azure Artifact Signing account.
