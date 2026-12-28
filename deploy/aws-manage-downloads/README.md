@@ -21,18 +21,18 @@ Files are named after the version, the system and the form, so that a file
 never changes under its name:
 
 ```text
-crystal-lattice-manage-v0.2.6-macos-universal.dmg
-crystal-lattice-manage-v0.2.6-macos-universal-with-cli.dmg
-crystal-lattice-manage-v0.2.6-windows-arm64-setup.exe
-crystal-lattice-manage-v0.2.6-windows-arm64-with-cli-setup.exe
-crystal-lattice-manage-v0.2.6-windows-x64-setup.exe
-crystal-lattice-manage-v0.2.6-windows-x64-with-cli-setup.exe
-crystal-lattice-manage-v0.2.6-linux-arm64.deb
-crystal-lattice-manage-v0.2.6-linux-arm64.AppImage
-crystal-lattice-manage-v0.2.6-linux-x64.deb
-crystal-lattice-manage-v0.2.6-linux-x64.AppImage
-crystal-lattice-manage-v0.2.6-macos-universal.dmg.sha256          (one per file)
-crystal-lattice-manage-v0.2.6-metadata.json
+crystal-lattice-manage-v0.2.7-macos-universal.dmg
+crystal-lattice-manage-v0.2.7-macos-universal-with-cli.dmg
+crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe
+crystal-lattice-manage-v0.2.7-windows-arm64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.7-windows-x64-setup.exe
+crystal-lattice-manage-v0.2.7-windows-x64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.7-linux-arm64.deb
+crystal-lattice-manage-v0.2.7-linux-arm64.AppImage
+crystal-lattice-manage-v0.2.7-linux-x64.deb
+crystal-lattice-manage-v0.2.7-linux-x64.AppImage
+crystal-lattice-manage-v0.2.7-macos-universal.dmg.sha256          (one per file)
+crystal-lattice-manage-v0.2.7-metadata.json
 latest.txt
 latest.json
 ```
@@ -46,17 +46,17 @@ not signed, and every file with its size, its digest and its link:
 ```json
 {
   "product": "crystal-lattice-manage",
-  "version": "0.2.6",
-  "tag": "crystal-lattice-manage-v0.2.6",
+  "version": "0.2.7",
+  "tag": "crystal-lattice-manage-v0.2.7",
   "cli_version": "0.2.5",
   "files": [
     {
-      "name": "crystal-lattice-manage-v0.2.6-windows-arm64-setup.exe",
+      "name": "crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe",
       "target": "windows-arm64",
       "form": "app",
       "bytes": 95900000,
       "sha256": "…",
-      "url": "https://download.crystallattice.dev/crystal-lattice-manage/crystal-lattice-manage-v0.2.6-windows-arm64-setup.exe"
+      "url": "https://download.crystallattice.dev/crystal-lattice-manage/crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe"
     }
   ]
 }
