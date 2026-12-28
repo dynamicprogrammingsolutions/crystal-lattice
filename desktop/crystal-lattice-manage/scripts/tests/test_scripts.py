@@ -1120,3 +1120,48 @@ def test_the_disk_image_is_made_from_the_application_without_finder(
             assert command[command.index(flag) + 1] == value
     staging = Path(command[command.index("-srcfolder") + 1])
     assert not staging.exists(), "the staging folder is removed"
+
+
+def test_gatekeeper_is_asked_about_an_image_as_something_to_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Asked about a disk image as about a program (`--type execute`),
+    Gatekeeper rejects every image, signed or not; a notarized and stapled
+    image was reported "not notarized" beside its own "stapled" note
+    (2026-12-28). An image is assessed as something to open."""
+
+    asked: list[list[str]] = []
+
+    def answering(argv: list[str], **kwargs: object) -> object:
+        asked.append(list(argv))
+        if argv[0] == "codesign" and "-dv" in argv:
+            return type(
+                "Shown",
+                (),
+                {
+                    "stderr": "Authority=Developer ID Application: X\nTimestamp=t\n",
+                    "returncode": 0,
+                },
+            )()
+        return type("Done", (), {"stderr": "", "stdout": "", "returncode": 0})()
+
+    monkeypatch.setattr(build.subprocess, "run", answering)
+    image = build.macos_signature(Path("/ nowhere /X.dmg".replace(" ", "")))
+    app = build.macos_signature(Path("/nowhere/X.app"))
+    assert image == "signed by Developer ID Application: X; Gatekeeper accepts it"
+    assert app == "signed by Developer ID Application: X; Gatekeeper accepts it"
+    (image_ask,) = [
+        argv for argv in asked if argv[0] == "spctl" and argv[-1].endswith(".dmg")
+    ]
+    (app_ask,) = [
+        argv for argv in asked if argv[0] == "spctl" and argv[-1].endswith(".app")
+    ]
+    assert image_ask[1:7] == [
+        "--assess",
+        "-t",
+        "open",
+        "--context",
+        "context:primary-signature",
+        "-v",
+    ]
+    assert app_ask[1:5] == ["--assess", "--type", "execute", "-v"]

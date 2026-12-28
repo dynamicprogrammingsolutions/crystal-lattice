@@ -1027,3 +1027,72 @@ def test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not(
     monkeypatch.setattr(manage, "fetch_json", broken)
     with pytest.raises(urllib.error.HTTPError):
         manage.fetch_json_when_there("https://download.example/none.json")
+
+
+def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The document built from local records declared every non-Linux target
+    "not signed" by hand; a Mac form built with the release key is signed,
+    and the publisher's own rule, applied to the files, says so
+    (2026-12-28)."""
+
+    import yaml
+
+    app.build_everything()
+    monkeypatch.setenv(
+        "CLI_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-cli"
+    )
+    monkeypatch.setattr(
+        manage,
+        "base_url",
+        lambda profile, environ: "https://download.example/crystal-lattice-manage",
+    )
+    # The domain is not asked: the tool's document comes from the store's
+    # records and two answers given here.
+    monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
+    monkeypatch.setattr(manage, "fetch_json_when_there", lambda url: None)
+    monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
+    monkeypatch.setattr(
+        manage.driver,
+        "store_report",
+        lambda commit, bucket: {
+            "targets": {
+                target: {
+                    "archive": {"name": f"a-{target}", "sha256": "0" * 64, "bytes": 1}
+                }
+                for target in manage.ARCHIVE_TARGETS
+            }
+        },
+    )
+    output = app.repo / "site"
+
+    def written() -> list[str]:
+        code, out, err = command(
+            app,
+            "site",
+            "--from-records",
+            app.commit,
+            "--profile",
+            "prod",
+            "--output",
+            str(output),
+        )
+        assert code == 0, err
+        return yaml.safe_load((output / "manage.yaml").read_text())["unsigned"]
+
+    # The hub's stand-in manifest calls every target's first file an
+    # "installer", which the planner reads as a Windows program: every
+    # target is named with the planner's reason, and none is exempted by hand
+    # (Linux was, before).
+    unsigned = written()
+    assert unsigned == [
+        "linux-arm64: not a Windows program",
+        "linux-x64: not a Windows program",
+        "macos-universal: not a Windows program",
+        "windows-arm64: not a Windows program",
+        "windows-x64: not a Windows program",
+    ]
+
+    monkeypatch.setattr(manage, "signature_of", lambda path, kind: "signed")
+    assert written() == []

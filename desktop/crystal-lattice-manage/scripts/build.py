@@ -1225,11 +1225,14 @@ def macos_signature(path: Path) -> str:
         (line for line in detail.stderr.splitlines() if line.startswith("Authority=")),
         "",
     )
-    assessed = subprocess.run(
-        ["spctl", "--assess", "--type", "execute", "-v", str(path)],
-        capture_output=True,
-        text=True,
-    )
+    # A disk image is assessed as something to open, not as a program
+    # (asked as a program, Gatekeeper rejects every image, signed or not).
+    command = ["spctl", "--assess", "-v"]
+    if path.suffix == ".dmg":
+        command[2:2] = ["-t", "open", "--context", "context:primary-signature"]
+    else:
+        command[2:2] = ["--type", "execute"]
+    assessed = subprocess.run([*command, str(path)], capture_output=True, text=True)
     gatekeeper = (
         "Gatekeeper accepts it"
         if assessed.returncode == 0

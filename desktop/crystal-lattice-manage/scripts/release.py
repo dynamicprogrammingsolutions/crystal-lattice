@@ -41,6 +41,8 @@ from typing import Any, Callable
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+#: The publisher's planner, whose rule for what is signed is the one asked.
+PLANNERS = REPOSITORY / "deploy" / "aws-manage-downloads"
 TOOLING = REPOSITORY / "application" / "python" / "scripts"
 ROOT_SCRIPTS = REPOSITORY / "scripts"
 for folder in (TOOLING, ROOT_SCRIPTS):
@@ -1675,6 +1677,27 @@ def application_document(index: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def signature_of(path: Path, kind: str) -> str:
+    """The signature state of a built file, by the publisher's rule (the
+    application bundle itself is asked like an image: `codesign`)."""
+
+    import sys as _sys
+
+    if str(PLANNERS) not in _sys.path:
+        _sys.path.insert(0, str(PLANNERS))
+    import plan_release
+
+    if kind == "application":
+        if not path.is_dir():
+            return "unsigned: nothing built here for it"
+        return (
+            plan_release.macos_signature(path)
+            if __import__("platform").system() == "Darwin"
+            else "unsigned: not checked, which only a Mac can"
+        )
+    return plan_release.signature_of(path, kind)
+
+
 def application_document_from_records(commit: str, url: str) -> dict[str, Any]:
     """The same from what was built for the commit here, by the publisher's
     naming: to build the page while the publication is pending."""
@@ -1704,8 +1727,15 @@ def application_document_from_records(commit: str, url: str) -> dict[str, Any]:
                         "sha256": item["sha256"],
                     }
                 )
-            if target != "linux-arm64" and target != "linux-amd64":
-                unsigned.append(f"{SYSTEM_IN_NAME[target]}: not signed")
+            # What is not signed is read from the files, by the publisher's
+            # own rule (`plan_release.signature_of`): a Mac form built with
+            # the release key is signed, and is not named here.
+            for item in record["files"]:
+                path = folder / item["name"]
+                state = signature_of(path, item["kind"])
+                if state.startswith("unsigned"):
+                    reason = state.removeprefix("unsigned").lstrip(": ") or "not signed"
+                    unsigned.append(f"{SYSTEM_IN_NAME[target]}: {reason}")
     return {
         "product": "Crystal Lattice Manage",
         "version": version,
