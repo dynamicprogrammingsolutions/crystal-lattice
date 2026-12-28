@@ -74,8 +74,20 @@ def test_the_default_preset_of_the_application_names_its_five_targets() -> None:
     assert sorted(preset.targets) == sorted(targets)
 
 
+def test_the_container_preset_of_the_tool_builds_linux_in_the_container() -> None:
+    """The preset that needs GitHub for one target only; the default keeps
+    the Linux targets on GitHub (the user's choice, 2026-12-28)."""
+
+    preset = release_presets.load("cli", CLI_TARGETS, name="container")
+    assert preset.where("container") == ("linux-amd64", "linux-arm64")
+    assert preset.where("github") == ("windows-amd64",)
+    assert preset.where("local") == ("darwin-arm64", "darwin-amd64")
+    assert preset.where("machine") == ("windows-arm64",)
+    assert preset.description
+
+
 def test_every_preset_of_the_tool_names_every_target_exactly_once() -> None:
-    assert release_presets.names("cli") == ["default", "github"]
+    assert release_presets.names("cli") == ["default", "container", "github"]
     for name in release_presets.names("cli"):
         preset = release_presets.load("cli", CLI_TARGETS, name=name)
         assert sorted(preset.targets) == sorted(CLI_TARGETS)
@@ -184,7 +196,7 @@ def test_a_preset_that_does_not_exist_lists_the_ones_that_do() -> None:
     assert "release-presets/cli/everywhere.json: no such preset for cli" in str(
         refused.value
     )
-    assert "default, github" in str(refused.value)
+    assert "default, container, github" in str(refused.value)
 
 
 def test_the_command_checks_and_prints_a_preset(

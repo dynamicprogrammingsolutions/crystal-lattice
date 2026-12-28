@@ -3,9 +3,9 @@
 Status: The command-line tool releases by commit through the three steps.
 Every requirement is `Implemented` and verified by its tests, and the
 releases of 0.2.5 — the first, and its repetition on 2026-12-27 — showed
-the whole path. The tool's `container` environment is the one part not
-built yet; the store channels and the documentation site's rule are not
-the tool's.
+the whole path, and the tool's `container` environment was built and
+proven on 2026-12-28. The store channels and the documentation site's rule
+are not the tool's.
 
 This specification records how the portable release requirements apply to
 the command-line tool (`crystal-lattice-cli`). The portable requirements are
@@ -79,4 +79,8 @@ on Windows. They run where the archive was built, through
   until an EC2 Mac is set up (D-70-2).
 - Windows ARM64 is built on the Windows machine, named by the environment
   (`machine`; D-70-9).
-- The tool's `container` environment is agreed and not built (Q-70-3).
+- The tool's `container` environment is built (Q-70-3, 2026-12-28), as
+  the template for the other products: the shared image helpers are
+  `scripts/build_container.py`, and the application's build uses them too.
+  The default preset keeps the Linux targets on GitHub; `container.json`
+  builds them in the container (the user, 2026-12-28).

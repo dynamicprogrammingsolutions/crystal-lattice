@@ -785,3 +785,119 @@ def test_the_verification_of_a_release_directory_expects_only_its_files(
     assert build.verify(of_a_release) == 0
     (tmp_path / image.name).write_bytes(b"changed")
     assert build.verify(of_a_release) == 1
+
+
+# ---------------------------------------------------------------------------
+# The version, in one place, bumped by one script (D-73-3)
+# ---------------------------------------------------------------------------
+
+bump_spec = importlib.util.spec_from_file_location(
+    "bump_version", SCRIPTS / "bump_version.py"
+)
+assert bump_spec is not None and bump_spec.loader is not None
+bump_version = importlib.util.module_from_spec(bump_spec)
+bump_spec.loader.exec_module(bump_version)
+
+PACKAGE_JSON = (
+    '{\n  "name": "crystal-lattice-manage",\n  "version": "0.2.5",\n'
+    '  "private": true\n}\n'
+)
+CARGO_TOML = '[package]\nname = "crystal-lattice-manage"\nversion = "0.2.5"\n'
+#: Another crate carries the same number: it must not move.
+CARGO_LOCK = (
+    '[[package]]\nname = "crystal-lattice-manage"\nversion = "0.2.5"\n\n'
+    '[[package]]\nname = "something-else"\nversion = "0.2.5"\n'
+)
+
+
+@pytest.fixture
+def versioned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A package with its version in the place and in the carriers, and the
+    publisher's page, under a temporary repository."""
+
+    package = tmp_path / "desktop" / "crystal-lattice-manage"
+    (package / "src-tauri").mkdir(parents=True)
+    (package / "package.json").write_text(PACKAGE_JSON)
+    (package / "src-tauri" / "Cargo.toml").write_text(CARGO_TOML)
+    (package / "src-tauri" / "Cargo.lock").write_text(CARGO_LOCK)
+    (package / "src-tauri" / "tauri.conf.json").write_text(
+        '{\n  "version": "0.2.5",\n  "identifier": "dev.crystallattice.manage"\n}\n'
+    )
+    examples = tmp_path / "deploy" / "aws-manage-downloads" / "README.md"
+    examples.parent.mkdir(parents=True)
+    examples.write_text(
+        "crystal-lattice-manage-v0.2.5-macos-universal.dmg\n"
+        '  "version": "0.2.5",\n'
+        '  "cli_version": "0.2.5",\n'
+        "crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe\n"
+    )
+    monkeypatch.setattr(bump_version, "REPOSITORY", tmp_path)
+    monkeypatch.setattr(bump_version, "PACKAGE", package)
+    monkeypatch.setattr(bump_version, "PLACE", package / "package.json")
+    monkeypatch.setattr(
+        bump_version,
+        "CARRIERS",
+        (
+            (package / "src-tauri" / "tauri.conf.json", bump_version.CARRIERS[0][1]),
+            (package / "src-tauri" / "Cargo.toml", bump_version.CARRIERS[1][1]),
+            (package / "src-tauri" / "Cargo.lock", bump_version.CARRIERS[2][1]),
+        ),
+    )
+    monkeypatch.setattr(bump_version, "EXAMPLES", examples)
+    return package
+
+
+def test_the_version_is_in_one_place_and_the_carriers_agree() -> None:
+    version = bump_version.current()
+    bump_version.check_carriers(version), "the committed files are in step"
+
+
+def test_a_bump_moves_the_place_the_carriers_and_the_examples(
+    versioned: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bump_version.main(["--dry-run"]) == 0
+    assert "0.2.5 -> 0.2.6" in capsys.readouterr().out
+    assert bump_version.current() == "0.2.5", "a dry run writes nothing"
+
+    assert bump_version.main([]) == 0
+    assert bump_version.current() == "0.2.6"
+    cargo = (versioned / "src-tauri" / "Cargo.toml").read_text()
+    assert 'version = "0.2.6"' in cargo
+    bundle = json.loads((versioned / "src-tauri" / "tauri.conf.json").read_text())
+    assert bundle["version"] == "0.2.6", "the bundle carries the number too"
+    lock = (versioned / "src-tauri" / "Cargo.lock").read_text()
+    assert 'name = "crystal-lattice-manage"\nversion = "0.2.6"' in lock
+    assert 'name = "something-else"\nversion = "0.2.5"' in lock, "the other crate stays"
+    examples = bump_version.EXAMPLES.read_text()
+    assert "crystal-lattice-manage-v0.2.6-macos-universal.dmg" in examples
+    assert (
+        "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe" in examples
+    ), "the tool's files keep their own version"
+    assert '  "version": "0.2.6",\n' in examples, "the metadata's version follows"
+    assert '  "cli_version": "0.2.5",\n' in examples, "the tool's version does not"
+
+    assert bump_version.main(["--version", "0.3.0"]) == 0
+    assert bump_version.current() == "0.3.0"
+    with pytest.raises(SystemExit, match="0.3.0 already"):
+        bump_version.main(["--version", "0.3.0"])
+    with pytest.raises(SystemExit, match="not of the form X.Y.Z"):
+        bump_version.main(["--version", "not-a-version"])
+
+
+def test_carriers_that_disagree_stop_the_bump_before_anything_changes(
+    versioned: Path,
+) -> None:
+    (versioned / "src-tauri" / "Cargo.toml").write_text(
+        CARGO_TOML.replace("0.2.5", "0.2.4")
+    )
+    with pytest.raises(SystemExit, match=r"Cargo.toml says \['0.2.4'\]"):
+        bump_version.main([])
+    assert bump_version.current() == "0.2.5", "the place did not move"
+
+    (versioned / "src-tauri" / "Cargo.toml").write_text(CARGO_TOML)
+    (versioned / "src-tauri" / "tauri.conf.json").write_text(
+        '{\n  "version": "0.2.7",\n  "identifier": "dev.crystallattice.manage"\n}\n'
+    )
+    with pytest.raises(SystemExit, match=r"tauri.conf.json says \['0.2.7'\]"):
+        bump_version.main([])
+    assert bump_version.current() == "0.2.5"

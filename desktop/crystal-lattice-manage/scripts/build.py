@@ -61,11 +61,18 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# One way to reach a build machine, shared with the tool's release command.
+# One way to reach a build machine and one way to reach a Linux container,
+# shared with the tool's release command.
 REPOSITORY_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if REPOSITORY_SCRIPTS not in sys.path:
     sys.path.insert(0, REPOSITORY_SCRIPTS)
 
+from build_container import (  # noqa: E402
+    ensure_image as ensure_container_image,
+)
+from build_container import (  # noqa: E402
+    source_digest as container_source_digest,
+)
 from build_machine import (  # noqa: E402
     SSH_OPTIONS,  # noqa: F401  # the tests read it here
     SYSTEMS,
@@ -553,57 +560,34 @@ def build(args: argparse.Namespace) -> int:
     return 0
 
 
+#: What the image is built from: the Dockerfile and the package list it reads.
+IMAGE_SOURCES = ("linux.Dockerfile", "linux-packages.txt")
+
+
 def image_source_digest() -> str:
-    """What the image is built from: the Dockerfile and the package list it reads."""
-    digest = hashlib.sha256()
-    for name in ("linux.Dockerfile", "linux-packages.txt"):
-        digest.update((PACKAGE / "scripts" / name).read_bytes())
-    return digest.hexdigest()[:16]
+    """What the image is built from (`scripts/build_container.py`)."""
 
-
-def image_exists(tag: str) -> bool:
-    """Whether the image exists and was built from its files as they are."""
-    wanted = image_source_digest()
-    inspect = subprocess.run(
-        [
-            "docker",
-            "image",
-            "inspect",
-            tag,
-            "--format",
-            '{{index .Config.Labels "io.crystallattice.dockerfile"}}',
-        ],
-        capture_output=True,
-        text=True,
+    return container_source_digest(
+        *(PACKAGE / "scripts" / name for name in IMAGE_SOURCES)
     )
-    return inspect.returncode == 0 and inspect.stdout.strip() == wanted
 
 
 def ensure_image(arch: str, docker: str | None, rebuild: bool = False) -> str:
     """The Linux build image for one architecture, built when it is missing or
-    older than its Dockerfile."""
+    older than its Dockerfile (`scripts/build_container.py`, shared with the
+    tool's release command)."""
+
     tag = f"{IMAGE}:{arch}"
-    if rebuild or not image_exists(tag):
-        dockerfile = PACKAGE / "scripts" / "linux.Dockerfile"
-        say(f"== building the image {tag}")
-        source = image_source_digest()
-        run(
-            [
-                "docker",
-                "build",
-                "--platform",
-                str(docker),
-                "-t",
-                tag,
-                "--label",
-                f"io.crystallattice.dockerfile={source}",
-                "-f",
-                str(dockerfile),
-                str(PACKAGE),
-            ],
-            cwd=REPOSITORY,
-        )
-    return tag
+    return ensure_container_image(
+        tag,
+        dockerfile=PACKAGE / "scripts" / "linux.Dockerfile",
+        context=PACKAGE,
+        platform=str(docker),  # type: ignore[arg-type]
+        sources=[PACKAGE / "scripts" / name for name in IMAGE_SOURCES],
+        rebuild=rebuild,
+        run=lambda argv: run(list(argv), cwd=REPOSITORY),
+        log=say,
+    )
 
 
 def build_in_container(target: Target, args: argparse.Namespace, version: str) -> int:

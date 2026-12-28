@@ -24,6 +24,7 @@ is built — the subcommands, the store, the workflows — is
 | The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
 | Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
 | The GitHub targets | Nothing here: `build` starts the build workflow from `main` — the role it assumes trusts `main` and the version tags only — and waits for it |
+| The Linux targets in the container (`-- --preset container`) | Docker running. The image is built from `application/python/scripts/linux.Dockerfile` when it is missing or older than that file; what runs inside is this same command, with the commit's tree copied to it |
 
 The version is the commit's `application/python/pyproject.toml`. Set it
 before the commit is merged: `npm run cli:release:version` bumps the patch
@@ -56,9 +57,11 @@ is under `blocking`.
 two Mac targets here, Windows ARM64 on its machine, and the three GitHub
 targets through `build-crystal-lattice-cli.yml`, which tests the commit,
 builds, and records that the tests passed. The result names what was built
-where (`built_here`, `built_on_machines`, `workflow`, `store`). Add
-`-- --targets linux-amd64,linux-arm64` to build a subset. `-- --dry-run`
-prints what would happen.
+where (`built_here`, `built_in_containers`, `built_on_machines`,
+`workflow`, `store`). Add `-- --targets linux-amd64,linux-arm64` to build a
+subset, `-- --preset container` to build the Linux targets in the Linux
+container on this Mac instead of on GitHub. `-- --dry-run` prints what would
+happen.
 
 **3. `npm run cli:release:plan`** again: `ready` is `true` when the store is
 complete and the tag is free or names this commit.
@@ -115,7 +118,8 @@ domain.
 | What | Where |
 | --- | --- |
 | The command | `application/python/scripts/release_cli.py` |
-| The preset | `release-presets/cli/default.json` (`github.json` builds everything on GitHub) |
+| The presets | `release-presets/cli/default.json` (`container.json` builds the Linux targets in the Linux container; `github.json` builds everything on GitHub) |
+| The container's image, and the helpers that build it | `application/python/scripts/linux.Dockerfile`; `scripts/build_container.py` |
 | The workflows | `.github/workflows/build-crystal-lattice-cli.yml`, `release-crystal-lattice-cli.yml` |
 | The publisher | `deploy/aws-cli-downloads/publish-assets.sh`; [its page](../../../../deploy/aws-cli-downloads/README.md) for the domain's stack and its recovery |
 | The release's evidence | The workflow run and the GitHub Release the result names |

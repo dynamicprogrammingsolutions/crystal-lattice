@@ -150,6 +150,14 @@ Each ends with one line of JSON; `-- --sha <commit>` names the commit (default:
 the checkout's head). What a release must hold to is the
 [release specification](specifications/release/index.md).
 
+The version is the commit's `package.json`. The bundle's configuration and
+the Rust crate's two files carry the same number, and one script moves them
+together: `npm run manage:release:version` bumps the patch part (or
+`-- --version X.Y.Z` sets a minor or a major one) and refuses when the files
+that carry the number disagree. Set it before the commit is merged. A release tags the
+commit it was built from, so a version that is already released cannot be
+released again from another commit: `plan` says so.
+
 | Where | Targets | Needs there |
 | --- | --- | --- |
 | The maintainer's Mac (`local`) | `macos` | Node and Rust, both Mac targets |

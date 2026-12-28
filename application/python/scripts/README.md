@@ -17,8 +17,8 @@ npm run test:cli:default-install
 
 `release_cli.py` is not an npm entry point either: run it with the
 repository's Python. It builds, stores and releases the command's archives by
-commit, in every environment (a GitHub runner, this machine, a build machine),
-and the release workflows call it:
+commit, in every environment (a GitHub runner, this machine, the Linux
+container, a build machine), and the release workflows call it:
 
 ```bash
 python application/python/scripts/release_cli.py plan --sha <commit>
@@ -27,8 +27,9 @@ python application/python/scripts/release_cli.py release --sha <commit>
 ```
 
 It uses `release_base.py`, `build_store.py`, and `build_runtime_archive.py`
-from this directory, and `scripts/build_machine.py` and
-`scripts/release_presets.py` from the root. See
+from this directory, and `scripts/build_container.py`,
+`scripts/build_machine.py` and `scripts/release_presets.py` from the root.
+`linux.Dockerfile` is the image the container environment builds in. See
 [Building and releasing by commit](../docs/development/cli-distribution.md#building-and-releasing-by-commit).
 
 `service_vm_test.py` is not an npm entry point: it runs the Windows service
