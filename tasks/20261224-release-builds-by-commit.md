@@ -157,7 +157,7 @@ The first release through the new path is the tool's 0.2.5.
   download domain** (Q-74-1, D-74-1): the release publishes the website's
   two release documents to the domain and starts the website's deployment;
   the website's build fetches them. Nothing is committed, no pull request.
-- [~] **RBC-123 — Both macOS applications are signed and notarized with one
+- [x] **RBC-123 — Both macOS applications are signed and notarized with one
   key** (the user, 2026-12-28): the tool's macOS archives hold code signed
   for distribution (so that an application carrying them can be notarized);
   Manage's macOS bundle and disk image are signed, notarized and stapled;
@@ -169,10 +169,12 @@ The first release through the new path is the tool's 0.2.5.
   preset"): `parallel` in a preset; GitHub first and followed last; the
   local targets one after another; each lane's output in its own live log;
   `-- --sequential` builds one at a time (`REL-039`).
-- [~] **RBC-125 — Everything released from this task's state**: the tool
-  (0.2.7, with signed archives) released; the application's 0.2.6 released
-  with both macOS forms notarized; the desktop app built, signed and
-  notarized on this computer; the website current.
+- [x] **RBC-125 — Everything released from this task's state**: the tool
+  (0.2.7, with signed archives) released; the application released (0.2.6,
+  then 0.2.7 with a correct index) with both macOS forms notarized and
+  stapled; the desktop app built, signed and notarized on this computer;
+  the website current. Not published: the tool's Windows installers, which
+  no release builds (Q-75-1).
 
 ## Open requirement questions
 
@@ -1803,11 +1805,14 @@ script to build things in parallel (… maybe configurable in the preset?)".)
       origin check, the watch wording, the retried submission.
 - [x] 50.9 The desktop app built, signed, notarized and stapled here
       ("Ready for review: Crystal Lattice Desktop 0.9.0 (1)").
-- [~] 50.10 The application's 0.2.6: built in 27 minutes with both Mac forms
-      notarized and stapled; released (run 52393953351); its repeated
-      publication on a macOS runner (run 52395157813) to correct the index's
-      word on the Mac image's signature.
-- [ ] 50.11 The task file, the documentation, the commit, `develop`, the
+- [x] 50.10 The application: 0.2.6 built in 27 minutes with both Mac forms
+      notarized and stapled and released (run 52393953351); its index named
+      the image "not checked" (the planner on Linux), so 0.2.7 — built in
+      25 minutes from the commit whose manifests state each Mac file's
+      signature — was released (run 52405358976) with a correct index; the
+      published image and the application in it are "Notarized Developer ID"
+      to Gatekeeper, both stapled.
+- [x] 50.11 The task file, the documentation, the commits, `develop`, the
       report.
 
 ### Requirement verification
@@ -1817,18 +1822,85 @@ script to build things in parallel (… maybe configurable in the preset?)".)
 | RBC-120 | `test_build_container.py` (13 tests), `test_release_presets.py`; the real builds of `acb2e01c75c4` in the container (arm64 and amd64, records name the environment `container`) |
 | RBC-121 | `bump_version.py` and its tests; `test_the_version_is_in_one_place_and_the_carriers_agree`; the bumps 0.2.5 → 0.2.6 → 0.2.7 by the scripts |
 | RBC-122 | `test_the_website_s_release_document_is_published_to_the_domain`, `fetch-releases.test.mjs`; runs 52378278308 (the step published the documents and started the deployment), 52393953351; the live download page naming 0.2.6 and then 0.2.7 of the tool |
-| RBC-123 | `test_code_signing.py` (12), `test_release_cli.py` (the identity passed and recorded), Manage's `test_scripts.py` (40); Apple's history: the tool's archives signed → the application's `app-with-cli` accepted (submission `8b31111b`); the desktop DMG accepted (`b1535204`) and Gatekeeper's "Notarized Developer ID" on the image and the application inside it |
+| RBC-123 | `test_code_signing.py` (12), `test_release_cli.py` (the identity passed and recorded), Manage's `test_scripts.py` (40), `test_plan_release.py`; Apple's history: the tool's archives signed → the application's `app-with-cli` accepted (submissions `8b31111b`, and both forms of 0.2.7); the desktop DMG accepted (`b1535204`) and Gatekeeper's "Notarized Developer ID" on the image and the application inside it; the published `crystal-lattice-manage-v0.2.7-macos-universal.dmg` downloaded from the domain: digest as published, "Notarized Developer ID", ticket stapled, the application in it stapled |
 | RBC-124 | `test_release_lanes.py` (6), the two driver tests of threads, the preset tests; the application's build of `d3878ef70`: GitHub 21 min, this Mac 27, the container 15, the machine 22, all at once |
-| RBC-125 | the tool's 0.2.7 (run 52378278308, smoke passed); the application's 0.2.6 (run 52393953351); the website current |
+| RBC-125 | the tool's 0.2.7 (run 52378278308, smoke passed, six assets); the application's 0.2.7 (run 52405358976, 29 assets, index 0.2.7 with `cli 0.2.7` and only the Windows installers unsigned); the website's documents on the domain (cli 0.2.7, manage 0.2.7) and the site's deployments started by the workflows (52378639617, 52394566791, 52406135179); the desktop DMG "Ready for review" on this computer |
+
+## Completion notes: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
+
+**Outcome.** The tool's `container` environment exists, is the template for
+the other products, and the active preset stays on GitHub (RBC-120). A
+product declares its version in one place and bumps it with one script
+(RBC-121; the application's and the tool's). The website names a release
+by itself through the download domain — nothing committed, no pull
+request — and two releases did so (RBC-122). Both macOS applications are
+signed and notarized with one key: the tool's archives hold code signed for
+distribution, Manage's bundle and image are notarized and stapled, the
+desktop app built, signed, notarized and stapled on this computer
+(RBC-123). The environments that share nothing build together, as the
+preset says; both default presets say so, and the application's release
+went from about 85 minutes to 25 (RBC-124). Everything is released: the
+tool 0.2.7, the application 0.2.7, the website current (RBC-125) — except
+the tool's Windows installers (Q-75-1).
+
+**Released, and how it was verified.**
+
+| What | Where | Verified by |
+| --- | --- | --- |
+| Crystal Lattice CLI 0.2.7 (`be300d0bc180`) | GitHub Release `crystal-lattice-cli-v0.2.7`, six assets; the domain; `latest.txt` | run 52378278308; the public smoke; 64 code files signed in each Mac archive, both scenarios on the signed runtime |
+| Crystal Lattice Manage 0.2.7 (`05a877e29`) | GitHub Release `crystal-lattice-manage-v0.2.7`, 29 assets; the domain; `latest.json` 0.2.7, `cli 0.2.7`, unsigned: the two Windows installers only | run 52405358976; the image downloaded from the domain: digest as published, Gatekeeper "Notarized Developer ID", ticket stapled; the application in it likewise |
+| Crystal Lattice Manage 0.2.6 (`d3878ef70`) | released first (run 52393953351) | its index named the image "not checked": superseded by 0.2.7 the same night |
+| The website | the documents on the domain (`crystal-lattice-cli/website-release.yaml` 0.2.7, six files; `crystal-lattice-manage/website-release.yaml` 0.2.7, 14 files); the site deployed by the workflows | runs 52354125609, 52378639617, 52394566791, 52406135179; the live download page read from the domain |
+| Crystal Lattice Desktop 0.9.0 (1) | on this computer: `build/macos-release/Crystal-Lattice-Desktop-v0.9.0-universal.dmg` | Apple accepted (`b1535204`); Gatekeeper "Notarized Developer ID" on the image and the application in it; not published |
+| The iOS app | a Release build for the simulator on this computer | `xcodebuild … build` succeeded (`CrystalLattice.app` 0.10.0 (1)); not signed, not uploaded |
+| `main` and `develop` | `main` fast-forwarded with every commit; `develop` merged | `develop` contains `main` |
+
+**Verification performed.** The suites that own the changed code:
+application 172 tests across the release modules (lanes, presets, checks,
+drivers, signing, packaging), Manage's script suite 40, the landing page's
+content tests 21 and its fetch tests 4, the publisher's offline checks 46,
+the workflow validator and `actionlint`. On the real path: four releases by
+tag, two by-hand repetitions, four full builds on the lanes, Apple's
+notarization history (nine submissions today, two refused before the
+runtime was signed, seven accepted), Gatekeeper's assessment of every
+image and bundle from outside.
+
+**Plan deviations and findings.** (1) The releases were made twice for the
+application because the publisher's planner, on a Linux runner, declared a
+notarized image unsigned; fixed in the manifests (the build states each Mac
+file's signature), not by a macOS runner (never acquired: capacity). (2)
+The tool needed 0.2.7 before the application could be notarized with it:
+Apple's service looks inside the archive an application carries. (3) The
+builds were made parallel before the application's release, at the user's
+prompting, not after it as first agreed. (4) Two of my own mistakes cost a
+rebuild each: a commit built before it was pushed (now a blocking check),
+and a test asserting a Mac's behavior on GitHub's Linux runner. (5) One
+experiment of mine wrote the user's keychain search list
+(`security list-keychains -d user -s`); it named the login keychain only,
+which is the default, so nothing changed. (6) This Mac slept twice under
+long builds; `caffeinate` wraps them now.
+
+**Unresolved and deferred.** Q-75-1: the tool's Windows installers — the
+`cli` form no release builds, published by hand for 0.2.5 and for no
+version since; the website's tool document lists six archives and no
+installers. Q-75-2: the desktop app's version and build number in one
+place with one script (D-73-3 for Desktop), and stapling the application
+inside its image as Manage's build does. The mobile app's local build and
+upload with the same key (its own task). Windows signing (the Azure
+Artifact Signing account). The website's own commands to publish from any
+branch (REL-036). PBL-105, the user's own check of the installers.
 
 ## Post-completion follow-up
 
-- **2026-12-27, the user's answers after reading the specifications**
-  (D-73-1 to D-73-4). The specifications stand as reviewed. The site and
-  the docs deploy from `main` automatically and may be published from any
-  branch, to production or to staging alone; the `production-sites`
-  approval is removed. A product declares its version in one place and
-  bumps it with one script. `REL-036` states the decided rule; the
-  commands that publish the site from another branch are the website's
-  task. Still open: Q-70-3 (the tool's `container` environment), now that
-  the user asked what it is.
+- **2026-12-28, the night.** Q-74-1 answered (D-74-1, through the domain).
+  Open: **Q-75-1 — Where do the tool's Windows installers belong?** They are
+  a `cli` form of the Windows targets (the tool's archive wrapped by the
+  tool's script installer), published by the Manage publisher with
+  `--kind cli` next to the tool's archives; the release by commit builds
+  the forms `app` and `app-with-cli` only, so no release has published
+  them since 0.2.5 (by hand then). *Recommendation:* the tool's release
+  builds them as a seventh form of its Windows targets (on the machine and
+  on GitHub) and publishes them with its own archives, so that the
+  website's tool document is whole at the tool's release. **Q-75-2 —**
+  the desktop app's version and build number in one place with one script,
+  and the application inside its image stapled, as Manage's build does.
