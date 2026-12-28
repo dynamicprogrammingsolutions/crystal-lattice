@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import subprocess
+import threading
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -413,3 +414,107 @@ def release_checks(
         "buildable_now": buildable,
         "checks": checks,
     }
+
+
+class LaneOutput:
+    """A ``sys.stdout`` for lanes that run together: what a lane prints in
+    its own thread stays its own, and everything else goes on as before."""
+
+    def __init__(self, real: Any, lines: dict[str, list[str]]) -> None:
+        self.real = real
+        self.lines = lines
+        self.owners: dict[int, str] = {}
+
+    def claim(self, title: str) -> None:
+        """Called by a lane's thread first: from here on, its output is kept."""
+
+        self.owners[threading.get_ident()] = title
+        self.lines[title] = []
+
+    def write(self, text: str) -> int:
+        title = self.owners.get(threading.get_ident())
+        if title is None:
+            self.real.write(text)
+        else:
+            self.lines[title].append(text)
+        return len(text)
+
+    def flush(self) -> None:
+        self.real.flush()
+
+    def isatty(self) -> bool:
+        return False
+
+
+Lane = tuple[str, Callable[[], Any]]
+
+
+def run_lanes(
+    lanes: list[Lane],
+    *,
+    together: bool,
+    log: Callable[[str], None] = print,
+    say: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Run each lane — a title and the work that builds and stores what one
+    environment builds — and return what each returned, by title.
+
+    One after another (``together`` false): in the order given, stopping at
+    the first failure, the output as it happens. Together: all at once, each
+    in its own thread; a lane's output is kept apart and shown under its
+    title when all are done; a failure in one lane does not stop the
+    others, and the failures are raised together, each with the tail of its
+    output. (The order given puts GitHub first: it takes the longest, and
+    nothing here waits for it before building elsewhere.)
+    """
+
+    if not together:
+        return {title: work() for title, work in lanes}
+    import sys
+
+    lines: dict[str, list[str]] = {}
+    proxy = LaneOutput(sys.stdout, lines)
+    results: dict[str, Any] = {}
+    failures: dict[str, BaseException] = {}
+
+    def one(title: str, work: Callable[[], Any]) -> None:
+        proxy.claim(title)
+        try:
+            results[title] = work()
+        except BaseException as error:  # noqa: BLE001  # reported with the others
+            failures[title] = error
+
+    real = sys.stdout
+    sys.stdout = proxy
+    try:
+        threads = [
+            threading.Thread(
+                target=one, args=(title, work), name=f"lane {title}", daemon=True
+            )
+            for title, work in lanes
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.stdout = real
+    for title, _ in lanes:
+        if title in failures:
+            log(f"== {title}: FAILED")
+            tail = "".join(lines.get(title, []))
+            if tail.strip():
+                (say or log)("\n".join(tail.splitlines()[-25:]))
+        else:
+            log(f"== {title}: done")
+    for title, _ in lanes:
+        if title not in failures:
+            output = "".join(lines.get(title, []))
+            if output.strip():
+                (say or log)(f"--- {title} ---\n{output.rstrip()}")
+    if failures:
+        raise ReleaseError(
+            "built together, these lanes failed: "
+            + "; ".join(f"{title}: {failures[title]}" for title in failures)
+        )
+    return results

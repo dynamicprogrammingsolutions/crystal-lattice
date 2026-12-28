@@ -8,6 +8,7 @@ commit's tree and the archive's digest are real.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import hashlib
 import io
@@ -17,6 +18,8 @@ from pathlib import Path
 import shutil
 import sys
 import tarfile
+import threading
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -444,3 +447,102 @@ def test_the_plan_says_a_container_target_can_be_built_when_docker_answers(
     monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
     assert probe()["ok"] is False
     assert "Docker is not running" in probe()["detail"]
+
+
+def lanes_of_three(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, threads: dict[str, int]
+) -> Callable[..., dict[str, Any]]:
+    """A preset that builds one target here, one in the container and one on
+    GitHub, together; the lanes record the thread they run in. Returns the
+    driver, called with the three targets."""
+
+    prepared(hub, monkeypatch)
+    (hub.repo / "release-presets" / "cli" / "default.json").write_text(
+        json.dumps(
+            {
+                "description": "Written by a test.",
+                "parallel": True,
+                "targets": {
+                    name: (
+                        {"where": "local"}
+                        if name == "darwin-arm64"
+                        else (
+                            {"where": "container"}
+                            if name == "linux-arm64"
+                            else {"where": "github"}
+                        )
+                    )
+                    for name in release_base.TARGETS
+                },
+            }
+        )
+    )
+    real_container = release_cli.build_in_container
+
+    def local_build(arguments: argparse.Namespace) -> Path:
+        threads["local"] = threading.get_ident()
+        return build_fake(hub.repo, hub.commit, arguments.target)
+
+    def container_build(repo: Path, commit: str, target: Any, **rest: Any) -> Any:
+        threads["container"] = threading.get_ident()
+        return real_container(repo, commit, target, **rest)
+
+    monkeypatch.setattr(release_cli, "build", local_build)
+    monkeypatch.setattr(release_cli, "build_in_container", container_build)
+
+    def run(**overrides: Any) -> dict[str, Any]:
+        threads.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            return release_cli.run(
+                release_cli.argparse.Namespace(
+                    **{
+                        "repo": hub.repo,
+                        "sha": None,
+                        "bucket": BUCKET,
+                        "profile": None,
+                        "preset": "default",
+                        "targets": "darwin-arm64,linux-arm64,linux-amd64",
+                        "dry_run": False,
+                        "no_wait": True,
+                        "machine": None,
+                        "known_hosts": None,
+                        "sequential": False,
+                        **overrides,
+                    }
+                )
+            )
+
+    return run
+
+
+def test_the_environments_build_together_when_the_preset_says_so(
+    hub_with_docker: tuple[Hub, Docker], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the local targets share what forbids overlap; GitHub, each
+    machine and each container build at the same time as this Mac does when
+    the preset says ``parallel`` (the user's question of 2026-12-28)."""
+
+    hub, _ = hub_with_docker
+    threads: dict[str, int] = {}
+    run = lanes_of_three(hub, monkeypatch, threads)
+
+    result = run()
+    assert result["stored"] == ["linux-arm64", "darwin-arm64"]
+    assert result["built_in_containers"]["linux-arm64"]
+    assert result["workflow"] and result["workflow"]["dispatched"]
+    # Two lanes, two threads, neither the caller's: they were building at
+    # once, and GitHub's was started first.
+    assert len(set(threads.values())) == 2
+    assert threading.get_ident() not in threads.values()
+
+
+def test_one_environment_at_a_time_when_asked(
+    hub_with_docker: tuple[Hub, Docker], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub, _ = hub_with_docker
+    threads: dict[str, int] = {}
+    run = lanes_of_three(hub, monkeypatch, threads)
+
+    result = run(sequential=True)
+    assert result["stored"] == ["linux-arm64", "darwin-arm64"]
+    assert set(threads.values()) == {threading.get_ident()}

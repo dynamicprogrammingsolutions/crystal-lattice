@@ -22,6 +22,7 @@ is built — the subcommands, the store, the workflows — is
 | --- | --- |
 | `plan` and `publish` | `gh` signed in to the repository; an AWS profile or variable that can read the store bucket (`aws configure` for the profile the download stack uses; `CLI_BUILD_STORE_BUCKET` in a workflow) |
 | The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
+| The environments building together (the default preset's `parallel`) | Nothing more: GitHub's run is started first and followed last, the machine and the container build while this Mac does; `-- --sequential` builds one at a time |
 | The Mac targets, signed (so that an application that carries them can be notarized) | The release key named by `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (locally, `source ~/.config/crystal-lattice/apple-release.env`), and the "Developer ID Application" certificate in the keychain. Without them the archives are unsigned, and an application that carries them cannot be notarized |
 | Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
 | The GitHub targets | Nothing here: `build` starts the build workflow from `main` — the role it assumes trusts `main` and the version tags only — and waits for it |
@@ -122,6 +123,7 @@ domain.
 | `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
 | `the machine does not answer (…)` | The machine is off, or SSH cannot reach it | Start it; `plan` again |
+| `built together, these lanes failed: …` | More than one environment built at once (`parallel` in the preset) and one of them failed; the others ran to their end and stored what they built | The message names each failure; its output is under the lane's title above it. Build again: what was stored is not built again |
 | `… is not on the origin, and GitHub builds … from there: push the commit before building` | GitHub fetches the commit from the origin, and it was built before it was pushed (run 52362856511 failed its checkout: "not our ref") | Push the commit, then build again; `plan` says it beforehand |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
 | `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |

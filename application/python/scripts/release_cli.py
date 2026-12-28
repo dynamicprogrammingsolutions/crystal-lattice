@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,7 @@ from release_base import (  # noqa: E402
     ROOT,
     TARGETS,
     TARGET_NAMES,
+    Lane,
     ReleaseError,
     Target,
     cache_dir,
@@ -74,6 +76,7 @@ from release_base import (  # noqa: E402
     locate_archive,
     release_checks,
     release_dir,
+    run_lanes,
     resolve_commit,
     sha256_of,
     version_of,
@@ -911,6 +914,7 @@ def plan_of(
         "preset": {
             "name": chosen.name,
             "description": chosen.description,
+            "parallel": chosen.parallel,
         },
         "targets": planned,
         "matrix": {"include": matrix},
@@ -1109,44 +1113,124 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     elsewhere = [
         name for name in todo if planned["targets"][name]["where"] == "machine"
     ]
-    for name in here:
-        if args.dry_run:
+    if args.dry_run:
+        containers: dict[str, Any] = {}
+        for name in here:
             print(f"{name}: would build here from {commit[:12]}")
-            continue
-        build(build_arguments(target=name, sha=commit, repo=repo, environment="local"))
-    containers: dict[str, Any] = {}
-    for name in inside:
-        if args.dry_run:
+        for name in inside:
             containers[name] = build_in_container(
                 repo, commit, TARGETS[name], dry_run=True
             )
-            continue
-        containers[name] = build_in_container(repo, commit, TARGETS[name])
-    machines: dict[str, Any] = {}
-    for name in elsewhere:
-        target = TARGETS[name]
-        machine = machine_for_target(target, args)
+        machines: dict[str, Any] = {}
+        for name in elsewhere:
+            machine = machine_for_target(TARGETS[name], args)
+            if machine is None:
+                raise ReleaseError(
+                    f"{name} is built on a machine: give --machine user@host (or "
+                    f"CRYSTAL_LATTICE_{TARGETS[name].platform.upper()}_BUILD_HOST and _USER)"
+                )
+            machines[name] = build_on_machine(
+                repo, commit, TARGETS[name], machine, dry_run=True
+            )
+        workflow = (
+            _github_lane(args, planned, repo, commit, bucket, there)()
+            if there
+            else None
+        )
+        return {
+            "commit": commit,
+            "planned": planned,
+            "machines": machines,
+            "containers": containers,
+            "workflow": workflow,
+        }
+
+    def store(targets: list[str]) -> None:
+        # What an environment built goes to the store when that environment
+        # is done; GitHub's targets are stored by its workflow.
+        if targets:
+            import build_store
+
+            build_store.put(repo, commit, bucket=bucket, targets=targets, log=print)
+
+    def local_lane() -> list[str]:
+        # One after another: the local targets share the checkout and the caches.
+        for name in here:
+            build(
+                build_arguments(target=name, sha=commit, repo=repo, environment="local")
+            )
+        store(here)
+        return here
+
+    def container_lane(name: str) -> dict[str, Any]:
+        built = build_in_container(repo, commit, TARGETS[name])
+        store([name])
+        return built
+
+    def machine_lane(name: str) -> dict[str, Any]:
+        machine = machine_for_target(TARGETS[name], args)
         if machine is None:
             raise ReleaseError(
                 f"{name} is built on a machine: give --machine user@host (or "
-                f"CRYSTAL_LATTICE_{target.platform.upper()}_BUILD_HOST and _USER)"
+                f"CRYSTAL_LATTICE_{TARGETS[name].platform.upper()}_BUILD_HOST and _USER)"
             )
-        machines[name] = build_on_machine(
-            repo, commit, target, machine, dry_run=args.dry_run
-        )
-    # What was built here, in the container and on the machines goes to the
-    # store; GitHub's targets are stored by its workflow.
-    made = [*here, *sorted(containers), *sorted(machines)]
-    if made and not args.dry_run:
-        import build_store
+        built = build_on_machine(repo, commit, TARGETS[name], machine)
+        store([name])
+        return built
 
-        build_store.put(repo, commit, bucket=bucket, targets=made, log=print)
-    workflow: dict[str, Any] | None = None
-    if there:
-        slug = github_repo(repo)
-        workflow = dispatch(
+    # One environment at a time, in the order of the first releases: here,
+    # in the container, on the machines, then GitHub, which is followed to
+    # its end. Together (the preset's ``parallel``): at once, GitHub first,
+    # since it takes the longest and nothing waits for it before building
+    # elsewhere.
+    lanes: list[Lane] = []
+    if here:
+        lanes.append(("local", local_lane))
+    lanes.extend(
+        (f"container:{name}", partial(container_lane, name)) for name in inside
+    )
+    lanes.extend((f"machine:{name}", partial(machine_lane, name)) for name in elsewhere)
+    github: Lane | None = (
+        ("github", _github_lane(args, planned, repo, commit, bucket, there))
+        if there
+        else None
+    )
+    together = bool(planned["preset"].get("parallel")) and not getattr(
+        args, "sequential", False
+    )
+    ordered = (
+        ([github, *lanes] if github else lanes)
+        if together
+        else [*lanes, *([github] if github else [])]
+    )
+    done = run_lanes(ordered, together=together)
+    made = [*sorted(inside), *sorted(elsewhere), *here]
+    return {
+        "commit": commit,
+        "built_here": here,
+        "built_in_containers": {name: done[f"container:{name}"] for name in inside},
+        "built_on_machines": {name: done[f"machine:{name}"] for name in elsewhere},
+        "stored": made,
+        "workflow": done.get("github"),
+        "store": store_report(commit, bucket) if not args.no_wait else None,
+    }
+
+
+def _github_lane(
+    args: argparse.Namespace,
+    planned: dict[str, Any],
+    repo: Path,
+    commit: str,
+    bucket: str,
+    there: list[str],
+) -> Callable[[], dict[str, Any]]:
+    """The lane that starts the build workflow for the GitHub targets and,
+    unless told not to, follows it to its end."""
+
+    def start() -> dict[str, Any]:
+        return dispatch(
             BUILD_WORKFLOW,
-            slug,
+            github_repo(repo),
             commit,
             {
                 "sha": commit,
@@ -1157,28 +1241,15 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             before=(
                 []
                 if args.dry_run
-                else run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
+                else run_ids(
+                    BUILD_WORKFLOW, github_repo(repo), commit, "workflow_dispatch"
+                )
             ),
             dry_run=args.dry_run,
             watch=not args.no_wait,
         )
-    if args.dry_run:
-        return {
-            "commit": commit,
-            "planned": planned,
-            "machines": machines,
-            "containers": containers,
-            "workflow": workflow,
-        }
-    return {
-        "commit": commit,
-        "built_here": here,
-        "built_in_containers": containers,
-        "built_on_machines": machines,
-        "stored": made,
-        "workflow": workflow,
-        "store": store_report(commit, bucket) if not args.no_wait else None,
-    }
+
+    return start
 
 
 def release(args: argparse.Namespace) -> dict[str, Any]:
@@ -1962,6 +2033,11 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
         "--preset", default=None, help="a preset (default: default)"
     )
     run_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    run_parser.add_argument(
+        "--sequential",
+        action="store_true",
+        help="build one environment at a time, whatever the preset says",
+    )
     add_machine_options(run_parser)
     run_parser.set_defaults(handler=run)
 

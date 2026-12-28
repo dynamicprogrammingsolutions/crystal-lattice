@@ -11,6 +11,7 @@ preset is named.
 ```json
 {
   "description": "One sentence, for whoever chooses a preset.",
+  "parallel": true,
   "targets": {
     "darwin-arm64": { "where": "local" },
     "darwin-amd64": { "where": "local", "via": "rosetta" },
@@ -51,6 +52,23 @@ product's own build command with the commit's tree copied to it. The tool's
 is `application/python/scripts/linux.Dockerfile` (its way:
 `release_cli.py build_in_container`); the application's is
 `desktop/crystal-lattice-manage/scripts/linux.Dockerfile`.
+
+## Together or one after another
+
+`parallel` (optional; `false` when absent) says whether a build runs the
+environments that share nothing — GitHub, each machine, each container — at
+the same time as the local targets and as each other. GitHub's run is
+started first, since it takes the longest, and followed last. The local
+targets always build one after another: they share the checkout, the caches
+and the compiler's working directories. What an environment builds goes to
+the store when that environment is done; a failure in one environment does
+not stop the others, and the failures are reported together, each with the
+tail of its output (`-- --sequential` builds one environment at a time
+whatever the preset says). Both products' default presets build together.
+
+For the tool that turns a build of every target from about half an hour into
+about fifteen minutes; for the application, whose signed Mac bundle takes
+longest, from about an hour and a half into about three quarters of that.
 
 ## Products
 

@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 from typing import Any
 
 import pytest
@@ -627,6 +628,52 @@ def test_run_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
     assert code == 1
     assert "is not on the origin, and GitHub builds windows-amd64" in err
     assert "push the commit before building" in err
+
+
+def test_the_environments_build_together_unless_asked_for_one_at_a_time(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Mac bundle is built here while the Windows machine builds and
+    GitHub runs (the preset's ``parallel``); the local targets alone stay
+    one after another. ``--sequential`` restores one environment at a
+    time."""
+
+    threads: dict[str, int] = {}
+    real_execute = app.execute
+
+    def recording(command: list[str], **kwargs: Any) -> None:
+        if "--target" in command:
+            threads[command[command.index("--target") + 1]] = threading.get_ident()
+        real_execute(command, **kwargs)
+
+    monkeypatch.setattr(manage, "execute", recording)
+    code, out, err = command(
+        app,
+        "run",
+        "--machine",
+        "someone@10.0.0.5",
+        "--targets",
+        "macos,windows-arm64",
+        "--no-wait",
+    )
+    assert code == 0, err
+    # Two environments, two threads, neither the caller's.
+    assert len(set(threads.values())) == 2
+    assert threading.get_ident() not in threads.values()
+
+    threads.clear()
+    code, out, err = command(
+        app,
+        "run",
+        "--machine",
+        "someone@10.0.0.5",
+        "--targets",
+        "linux-arm64",
+        "--no-wait",
+        "--sequential",
+    )
+    assert code == 0, err
+    assert set(threads.values()) == {threading.get_ident()}
 
 
 def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(

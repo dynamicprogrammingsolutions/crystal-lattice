@@ -126,9 +126,11 @@ one script bumps it (`REL-037`). A product releases with three commands
 (`REL-002`): for a commit, the version it declares, every form its release
 needs and where each is built, what the store holds, and whether the commit
 can be released now — naming what is missing, a tag that is taken, a version
-already published, a machine that does not answer. `build` makes and stores
+already published, a machine that does not answer, a commit that is not on
+the origin when GitHub is to build part of it. `build` makes and stores
 what the store lacks (`REL-003`), in the environments a preset names
-(`REL-009`, `REL-010`), with the repository's current command (`REL-011`).
+(`REL-009`, `REL-010`), one after another or together as the preset says
+(`REL-039`), with the repository's current command (`REL-011`).
 `publish` is the deliberate act (`REL-004`): it requires the store to be
 complete, tags the commit (`REL-013`), and the tag starts the release
 (`REL-014`), which verifies every stored file (`REL-016`), publishes

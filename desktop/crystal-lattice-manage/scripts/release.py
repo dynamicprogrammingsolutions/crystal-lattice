@@ -37,7 +37,7 @@ import shutil
 import subprocess
 import time
 import sys
-from typing import Any
+from typing import Any, Callable
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
@@ -857,7 +857,11 @@ def plan_of(
     return {
         "commit": commit,
         "version": declared_version(repo, commit),
-        "preset": {"name": chosen.name, "description": chosen.description},
+        "preset": {
+            "name": chosen.name,
+            "description": chosen.description,
+            "parallel": chosen.parallel,
+        },
         "targets": planned,
         "matrix": {"include": matrix},
         "tests": report["tests"] if report else None,
@@ -932,7 +936,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         for name, state in planned["targets"].items()
         if not state["stored"]
     }
-    built: list[dict[str, Any]] = []
     on_github = [name for name in todo if planned["targets"][name]["where"] == "github"]
     if on_github and not args.dry_run and not commit_is_on_origin(repo, commit):
         raise ReleaseError(
@@ -940,71 +943,127 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             + ", ".join(on_github)
             + " from there: push the commit before building"
         )
-    for name, forms in todo.items():
-        where = planned["targets"][name]["where"]
-        if where == "github":
-            continue
-        if args.dry_run:
+    there = on_github
+
+    def build_form(name: str, form: str, where: str) -> dict[str, Any]:
+        return build(
+            argparse.Namespace(
+                **{
+                    **vars(args),
+                    "target": name,
+                    "form": form,
+                    "sha": commit,
+                    "repo": repo,
+                    "environment": where,
+                    "fresh": False,
+                }
+            )
+        )
+
+    def store(targets: list[str]) -> None:
+        if targets:
+            store_put(commit, bucket=bucket, targets=targets, log=print)
+
+    def target_lane(name: str, forms: list[str], where: str) -> Callable[[], Any]:
+        def work() -> list[dict[str, Any]]:
+            # A target's forms one after another: they share its build folder.
+            made = [build_form(name, form, where) for form in forms]
+            store([name])
+            return made
+
+        return work
+
+    def local_lane(group: list[tuple[str, list[str]]]) -> Callable[[], Any]:
+        # One lane for every target built here, one after another: they share
+        # the checkout, the caches and cargo's target directory.
+        def work() -> list[dict[str, Any]]:
+            made = [
+                build_form(name, form, "local")
+                for name, forms in group
+                for form in forms
+            ]
+            store(sorted({name for name, _ in group}))
+            return made
+
+        return work
+
+    def github_lane() -> Callable[[], Any]:
+        def work() -> Any:
+            return driver.dispatch(
+                BUILD_WORKFLOW,
+                driver.github_repo(repo),
+                commit,
+                {
+                    "sha": commit,
+                    "preset": planned["preset"]["name"],
+                    "targets": ",".join(there),
+                    **({"cli_version": args.cli_version} if args.cli_version else {}),
+                },
+                event="workflow_dispatch",
+                before=(
+                    []
+                    if args.dry_run
+                    else driver.run_ids(
+                        BUILD_WORKFLOW,
+                        driver.github_repo(repo),
+                        commit,
+                        "workflow_dispatch",
+                    )
+                ),
+                dry_run=args.dry_run,
+                watch=not args.no_wait,
+            )
+
+        return work
+
+    if args.dry_run:
+        for name, forms in todo.items():
+            where = planned["targets"][name]["where"]
+            if where == "github":
+                continue
             print(
                 f"{name}: would build {', '.join(forms)} here from {commit[:12]} ({where})"
             )
-            continue
-        for form in forms:
-            built.append(
-                build(
-                    argparse.Namespace(
-                        **{
-                            **vars(args),
-                            "target": name,
-                            "form": form,
-                            "sha": commit,
-                            "repo": repo,
-                            "environment": where,
-                            "fresh": False,
-                        }
-                    )
-                )
-            )
-    if built and not args.dry_run:
-        store_put(
-            commit,
-            bucket=bucket,
-            targets=sorted({item["target"] for item in built}),
-            log=print,
-        )
-    workflow: dict[str, Any] | None = None
-    there = [
-        name
+        return {
+            "commit": commit,
+            "planned": planned,
+            "workflow": github_lane()() if there else None,
+        }
+
+    # One environment at a time, in the order of the first releases: here,
+    # in the container, on the machines, then GitHub, which is followed to
+    # its end. Together (the preset's ``parallel``): at once, GitHub first,
+    # since it takes the longest and nothing waits for it before building
+    # elsewhere.
+    lanes: list[driver.Lane] = []
+    local = [
+        (name, forms)
         for name, forms in todo.items()
-        if planned["targets"][name]["where"] == "github"
+        if planned["targets"][name]["where"] == "local"
     ]
-    if there:
-        slug = driver.github_repo(repo)
-        workflow = driver.dispatch(
-            BUILD_WORKFLOW,
-            slug,
-            commit,
-            {
-                "sha": commit,
-                "preset": planned["preset"]["name"],
-                "targets": ",".join(there),
-                **({"cli_version": args.cli_version} if args.cli_version else {}),
-            },
-            event="workflow_dispatch",
-            before=(
-                []
-                if args.dry_run
-                else driver.run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
-            ),
-            dry_run=args.dry_run,
-            watch=not args.no_wait,
+    if local:
+        lanes.append(("local", local_lane(local)))
+    for where in ("container", "machine"):
+        lanes.extend(
+            (f"{where}:{name}", target_lane(name, forms, where))
+            for name, forms in todo.items()
+            if planned["targets"][name]["where"] == where
         )
-    if args.dry_run:
-        return {"commit": commit, "planned": planned, "workflow": workflow}
+    github: driver.Lane | None = ("github", github_lane()) if there else None
+    together = bool(planned["preset"].get("parallel")) and not getattr(
+        args, "sequential", False
+    )
+    ordered = (
+        ([github, *lanes] if github else lanes)
+        if together
+        else [*lanes, *([github] if github else [])]
+    )
+    done = driver.run_lanes(ordered, together=together)
+    built = [item for title, _ in ordered if title != "github" for item in done[title]]
     return {
         "commit": commit,
         "built": built,
-        "workflow": workflow,
+        "workflow": done.get("github"),
         "store": store_status(commit, bucket=bucket) if not args.no_wait else None,
     }
 
@@ -1904,6 +1963,11 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     run_parser.add_argument("--dry-run", action="store_true")
     run_parser.add_argument(
         "--no-wait", action="store_true", help="do not follow GitHub's run"
+    )
+    run_parser.add_argument(
+        "--sequential",
+        action="store_true",
+        help="build one environment at a time, whatever the preset says",
     )
     common(run_parser)
     run_parser.set_defaults(function=run)

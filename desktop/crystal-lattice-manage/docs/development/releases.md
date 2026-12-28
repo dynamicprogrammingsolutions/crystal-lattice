@@ -230,6 +230,7 @@ needs to by hand).
 | --- | --- | --- |
 | `the tag … names another commit … bump it before building` | The commit's `package.json` declares a version that another commit already released | Bump the version, commit, build again |
 | `the machine does not answer (…)` or `no machine is named for windows-arm64` | The Windows machine is off or not named | Start it and set its variables, or pass `--machine user@host` |
+| `built together, these lanes failed: …` | More than one environment built at once (`parallel` in the preset) and one of them failed; the others ran to their end and stored what they built | The message names each failure; its output is under the lane's title above it. Build again: what was stored is not built again |
 | `… is not on the origin, and GitHub builds … from there: push the commit before building` | GitHub fetches the commit from the origin, and it was built before it was pushed (run 52362856511 failed its checkout: "not our ref") | Push the commit, then build again; `plan` says it beforehand |
 | `docker is installed here but not running` | The container form needs the Docker daemon | Start Docker; `plan` again |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |

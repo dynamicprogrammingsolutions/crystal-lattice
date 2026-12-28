@@ -7,6 +7,7 @@ preset's name. The format is the same for every product.
 
     {
       "description": "One sentence, for whoever chooses a preset.",
+      "parallel": true,
       "targets": {
         "darwin-arm64": {"where": "local"},
         "darwin-amd64": {"where": "local", "via": "rosetta"},
@@ -28,6 +29,14 @@ preset's name. The format is the same for every product.
     Another computer over SSH. A preset never holds an address: the
     product's build names its machines through its own environment
     variables or options.
+
+``parallel`` (optional; false when absent) says whether a build runs the
+environments that share nothing — GitHub, each machine, each container —
+at the same time as the local targets and as each other. The local targets
+always build one after another: they share the checkout, the caches and
+the compiler's working directories. What an environment builds is stored
+when it finishes; a failure in one environment does not stop the others,
+and is reported together with their results.
 
 A preset names each of the product's targets exactly once. A file that
 leaves a target out, names one twice, names a target the product does not
@@ -68,6 +77,9 @@ class Preset:
     path: Path
     description: str
     targets: dict[str, Placement]
+    #: Whether a build runs the environments that share nothing one after
+    #: another or together (``parallel`` in the file; false when absent).
+    parallel: bool = False
 
     def where(self, environment: str) -> tuple[str, ...]:
         """The targets built in ``environment``, in the file's order."""
@@ -135,6 +147,7 @@ def load(
         path=path,
         description=description if isinstance(description, str) else "",
         targets=placements,
+        parallel=bool(document.get("parallel", False)),
     )
 
 
@@ -160,11 +173,16 @@ def _without_duplicates(path: Path, repo: Path) -> Any:
 def _check_shape(document: Any, path: Path, repo: Path) -> None:
     if not isinstance(document, dict):
         raise PresetError(f"{relative(path, repo)}: expected an object")
-    unknown = sorted(set(document) - {"description", "targets"})
+    unknown = sorted(set(document) - {"description", "parallel", "targets"})
     if unknown:
         raise PresetError(
             f'{relative(path, repo)}: unknown key(s) {", ".join(unknown)}; '
-            'a preset has "description" and "targets"'
+            'a preset has "description", "targets" and, optionally, "parallel"'
+        )
+    if not isinstance(document.get("parallel", False), bool):
+        raise PresetError(
+            f'{relative(path, repo)}: "parallel" must be true or false: whether '
+            "the environments that share nothing build together"
         )
     if not isinstance(document.get("targets"), dict):
         raise PresetError(

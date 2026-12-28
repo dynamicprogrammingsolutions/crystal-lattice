@@ -779,7 +779,15 @@ The first release through the new path is the tool's 0.2.5.
     containers, GitHub last). The user asked whether they must; they need
     not — only the local builds share what forbids overlap — and agreed to
     make the independent environments run together right after today's
-    releases (next change of this task).
+    releases (next change of this task). **Done the same evening, before
+    Manage's build, at the user's prompting** ("maybe configurable in the
+    preset"): a preset's `parallel` key (both default presets say true);
+    `run_lanes` in `release_base.py` — GitHub first and followed last, one
+    lane per machine target and per container target, the local targets in
+    one lane one after another; a lane's output stays its own and is shown
+    under its title; a failure does not stop the other lanes and the
+    failures are raised together; each lane stores what it built;
+    `-- --sequential` restores one environment at a time (`REL-039`).
 
 ## Decisions recorded
 
