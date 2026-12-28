@@ -1,61 +1,47 @@
 product: "Crystal Lattice CLI"
-version: "0.2.5"
-tag: "crystal-lattice-cli-v0.2.5"
+version: "0.2.6"
+tag: "crystal-lattice-cli-v0.2.6"
 unsigned: []
 files:
   - target: "darwin-arm64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-darwin-arm64.tar.gz"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-darwin-arm64.tar.gz"
-    bytes: 92468391
-    sha256: "9d17d79e484128a92c0dbba12a70ae941428f0fdbe2604eb3a9fb25d8f8fd570"
+    name: "crystal-lattice-python-runtime-v0.2.6-darwin-arm64.tar.gz"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-darwin-arm64.tar.gz"
+    bytes: 92577979
+    sha256: "b6cc49a879ed7a27d108e324bd999816b7d46689e4d40845af1f9498942ed8ef"
   - target: "darwin-amd64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-darwin-amd64.tar.gz"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-darwin-amd64.tar.gz"
-    bytes: 91694800
-    sha256: "b64ecef6c0965e02c64a5d3060ad8d85ab4a0b7049675d02d5cb03c43014a917"
+    name: "crystal-lattice-python-runtime-v0.2.6-darwin-amd64.tar.gz"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-darwin-amd64.tar.gz"
+    bytes: 91847497
+    sha256: "ad300f5947a97a65fcff90e015e4162fb6f8e9df4ae8a1fdd3d9cb9bf169e696"
   - target: "linux-amd64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-linux-amd64.tar.gz"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-linux-amd64.tar.gz"
-    bytes: 95710919
-    sha256: "d641e4806f00039f5e2d3286cd31cfc661c9f6839d90a93537903ca98fcc7b50"
+    name: "crystal-lattice-python-runtime-v0.2.6-linux-amd64.tar.gz"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-linux-amd64.tar.gz"
+    bytes: 95807186
+    sha256: "21b565173d59aaac1c39f0c7c717451e81f843ecca9a29320f7e3bf7fb2b5017"
   - target: "linux-arm64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-linux-arm64.tar.gz"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-linux-arm64.tar.gz"
-    bytes: 95505328
-    sha256: "0101895f5c54feceaee92f5d36853aae8eef9917029489864f9c6a747a0ffd28"
+    name: "crystal-lattice-python-runtime-v0.2.6-linux-arm64.tar.gz"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-linux-arm64.tar.gz"
+    bytes: 95592526
+    sha256: "f475ade0c622b3e975f2417d03a8812767d38318f656ebbe9fefdbe1e3c09fe8"
   - target: "windows-amd64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-windows-amd64.zip"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-windows-amd64.zip"
-    bytes: 113156983
-    sha256: "1cde77630bd221145e9b2fa500d61807f25d95079bbb066cf196ab48e3dbe0f9"
+    name: "crystal-lattice-python-runtime-v0.2.6-windows-amd64.zip"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-windows-amd64.zip"
+    bytes: 113201069
+    sha256: "3b4388a95d1ee6d80a02cace035b29738ca5bbe39523a15acbf53046effa1fd7"
   - target: "windows-arm64"
     form: "archive"
     kind: "archive"
-    name: "crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.5-windows-arm64.zip"
-    bytes: 111547620
-    sha256: "163fee7cde6a2e9946ba5211c131aa5dc5c64554ff296ccab45bfe7fad9eb0b5"
-  - target: "windows-amd64"
-    form: "installer"
-    kind: "installer"
-    name: "crystal-lattice-cli-v0.2.5-windows-x64-setup.exe"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-x64-setup.exe"
-    bytes: 93922952
-    sha256: "27909263b9e3cb1820c205744b33cfb359dfd63f31d82ccfe19bff8670e2cb59"
-  - target: "windows-arm64"
-    form: "installer"
-    kind: "installer"
-    name: "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe"
-    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe"
-    bytes: 91280917
-    sha256: "7086fedbb3c8d7740172cf99a50070a3a9ee9685822ab6b3392ed6b227e9740a"
+    name: "crystal-lattice-python-runtime-v0.2.6-windows-arm64.zip"
+    url: "https://download.crystallattice.dev/crystal-lattice-cli/crystal-lattice-python-runtime-v0.2.6-windows-arm64.zip"
+    bytes: 111591809
+    sha256: "0aeadd94808847806a080d2f01079a63e7723cddb8413ac71aeda2b5b1e89507"
