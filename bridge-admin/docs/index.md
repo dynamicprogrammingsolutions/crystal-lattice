@@ -71,7 +71,8 @@ Open the link and select **Continue**. An email invitation shows the fixed
 address. A username invitation shows the assigned username and asks you to
 enter an email address. In both cases, follow the verification email before
 choosing a password or an enabled social sign-in method. Enter your display
-name and follow the welcome page. Sign in to your server and Control with
+name and follow the welcome page. When setting a password, **Sign in as**
+shows the email or assigned username to save with it. Sign in to your server and Control with
 the same account and bridge address. No username selection is required.
 
 ## Sign in with an existing account

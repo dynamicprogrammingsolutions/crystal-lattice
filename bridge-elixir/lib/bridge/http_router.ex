@@ -651,8 +651,6 @@ defmodule Bridge.HttpRouter do
     |> Enum.reject(fn {name, _value} ->
       String.downcase(name) in [
         "host",
-        @access_token_header,
-        @frontend_token_header,
         "x-crystal-bridge-body-present",
         "content-length",
         "transfer-encoding",
@@ -665,7 +663,7 @@ defmodule Bridge.HttpRouter do
         "upgrade"
       ]
     end)
-    |> Map.new()
+    |> Bridge.RelayPolicy.application_request_headers()
   end
 
   defp response_headers(headers) do

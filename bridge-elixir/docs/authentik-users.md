@@ -1,6 +1,10 @@
 # Manage bridge users
 
-Use the Authentik Admin interface on your authentication hostname. The
+If you installed the [administration portal](../../bridge-admin/docs/index.md#invite-someone),
+open **Administration → Invitations → Invite user** to create a link. You can
+copy either kind of link. Only an email invitation offers **Send email**.
+
+For direct administration, open `/if/admin/` on the authentication hostname. The
 [Authentik deployment profile](authentik-deployment.md) installs the
 `Crystal Bridge` application, the `bridge-users` group, and an invitation
 enrollment flow.
@@ -151,7 +155,7 @@ registration objects separate from the file-managed invitation blueprint.
 - To suspend bridge access, remove `bridge-users` membership and revoke the
   user's outstanding refresh grants for the Crystal Bridge application.
   On Authentik 2026.8.5 a group change alone allowed the existing client to
-  renew. If your deployment includes the [administration preview](../../bridge-admin/docs/index.md),
+  renew. If your deployment includes the [administration portal](../../bridge-admin/docs/index.md),
   **Users → Disable bridge access** performs both steps for eligible accounts.
 - **Suspend the whole account:** deactivate it under **Directory > Users**.
   Reactivation restores its existing group memberships; review those before
@@ -160,9 +164,9 @@ registration objects separate from the file-managed invitation blueprint.
   revoke an account that has already enrolled.
 
 An already issued access token may remain valid until it expires. The
-committed provider uses ten-minute access tokens. Test removal with an
-existing connection as well as a fresh login; do not assume immediate
-disconnection.
+bundled provider uses ten-minute access tokens. Open channels close at
+expiry. HTTP verification allows an additional 30 seconds of clock skew by
+default. A saved connection credential cannot renew a login.
 
 ## Check account access
 

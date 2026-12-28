@@ -64,6 +64,10 @@ from .server_integration_settings import (
 
 
 log = logging.getLogger(__name__)
+# websockets logs frame payloads at DEBUG, including registration credentials.
+# Limit only this transport, even when the application enables debug logging.
+_transport_log = log.getChild("transport")
+_transport_log.setLevel(logging.INFO)
 
 # A failed request repeats while the bridge is unreachable. The first failure
 # keeps its traceback; the repeats are counted.
@@ -240,7 +244,7 @@ class BridgeClient:
                 if record and not record.token:
                     raise BridgeConnectionError(record.state)
                 self._ws = await websockets.connect(
-                    ws_url, max_size=self.config.ws_max_size_bytes
+                    ws_url, max_size=self.config.ws_max_size_bytes, logger=_transport_log
                 )
                 if self._stopped:
                     break
@@ -672,11 +676,10 @@ class BridgeClient:
         code = payload.get("code")
         self.pairing_code = code
 
+        log.info("Bridge pairing requested")
         if self.test_mode:
-            log.info("Bridge pairing requested with code %s", code)
             return
 
-        log.info("Bridge pairing requested; code=%s", code)
         # User-facing banner so the 6-digit code is always visible even
         # when logging is not configured for this module.
         print("\n" + "=" * 70)
@@ -693,15 +696,13 @@ class BridgeClient:
         session_id = payload.get("session_id")
         self.session_id = session_id
 
+        log.info("Client paired successfully")
         if self.test_mode:
-            log.info("Bridge pairing completed; session_id=%s", session_id)
             return
 
-        log.info("Client paired successfully; session_id=%s", session_id)
         print("\n" + "=" * 70)
         print("✅ Client paired successfully")
         print("=" * 70)
-        print(f"Session ID: {session_id}")
         print("\nThe client can now make HTTP requests through the bridge.")
         print("Use the mobile app to issue requests to this server.")
         print("=" * 70 + "\n")

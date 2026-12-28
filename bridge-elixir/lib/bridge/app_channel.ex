@@ -344,7 +344,7 @@ defmodule Bridge.AppChannel do
           request_id: request_id,
           method: method,
           path: path,
-          headers: headers,
+          headers: Bridge.RelayPolicy.application_request_headers(headers),
           body: body
         }
 
@@ -392,7 +392,7 @@ defmodule Bridge.AppChannel do
           request_id: request_id,
           method: method,
           path: path,
-          headers: headers,
+          headers: Bridge.RelayPolicy.application_request_headers(headers),
           body_encoding: body_encoding,
           body_length_bytes: body_length_bytes,
           chunk_size_bytes: chunk_size_bytes

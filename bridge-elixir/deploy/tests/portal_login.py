@@ -472,7 +472,7 @@ def username_invitation_check(browser, admin, issuer, inbox, password):
     )
     page = browser.new_page(locale="en-US")
     page.goto(confirmation)
-    finish_credentials(page, address, "Display Name", password, admin + "/welcome")
+    finish_credentials(page, address, "Display Name", password, admin + "/welcome", alias=alias)
     page.context.close()
     current = issuer.one("core/users/", "email", address)
     assert current["username"] == alias and current["pk"] == pending["pk"]
@@ -505,12 +505,21 @@ def confirm_mailbox(page, address):
         page.locator("button[type=submit]:visible").click()
 
 
-def finish_credentials(page, address, username, password, destination):
+def check_password_account(page, identifier):
+    form = page.locator("ak-stage-prompt form").filter(has=page.locator("input[name=password]"))
+    account = form.get_by_label("Sign in as", exact=True)
+    account.wait_for(state="visible")
+    assert account.input_value() == identifier
+    assert account.get_attribute("autocomplete") == "username"
+    assert account.get_attribute("readonly") is not None and account.is_enabled()
+    assert form.locator('input[autocomplete="new-password"]').count() == 2
+
+
+def finish_credentials(page, address, display_name, password, destination, *, alias=None):
     confirm_mailbox(page, address)
-    page.locator("input[name=name]:visible").wait_for()
-    assert not page.locator("input[name=username]").count()
+    check_password_account(page, alias or address)
     for field, value in [
-        ("name", username),
+        ("name", display_name),
         ("password", password),
         ("password_repeat", password),
     ]:
@@ -556,8 +565,7 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[0])
     confirm_mailbox(page, address)
-    page.locator("input[name=name]:visible").wait_for()
-    assert not page.locator("input[name=username]").count()
+    check_password_account(page, address)
     for field, value in [
         ("name", username),
         ("password", password),
@@ -1346,7 +1354,8 @@ def run(root: Path):
         shutil.copytree(
             PROFILE / name, root / name, ignore=shutil.ignore_patterns("__pycache__")
         )
-    shutil.copyfile(PROFILE / "compose.yml", root / "compose.yml")
+    for name in ("compose.yml", "user_settings.py"):
+        shutil.copyfile(PROFILE / name, root / name)
     for folder in ("authentik-data", "custom-templates", "certs"):
         (root / folder).mkdir(mode=0o777)
         (root / folder).chmod(0o777)
@@ -1476,13 +1485,15 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
             cwd=root,
             check=True,
             timeout=420,
-            stdout=subprocess.PIPE if args[0] == "port" or script else None,
+            stdout=subprocess.PIPE if args[0] in ("port", "logs") or script else None,
             stderr=subprocess.PIPE if script else None,
             text=script is None,
             input=script,
         )
         if script:
             assert b"CRYSTAL_SOCIAL_SOURCES_READY" in result.stdout.splitlines()
+        if args[0] == "logs":
+            return result.stdout
         if args[0] == "port":
             bound = result.stdout.strip()
             if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", bound):
@@ -1677,6 +1688,18 @@ server {{ listen 9002 ssl; resolver 127.0.0.11 valid=2s;
                 )
                 is None
             )
+        logs = compose(
+            "logs",
+            "--no-color",
+            "authentik-server",
+            "authentik-worker",
+            "bridge",
+            "bridge-admin",
+        )
+        for issued in (previous["other"], active_owner):
+            for field in ("refresh_token", "access_token"):
+                if issued[field] in logs:
+                    raise AssertionError(f"Portal deployment logs exposed {field}")
         if os.environ.get("PORTAL_WAIT_FOR_EXPIRY") == "1":
             wait_for_expiry(
                 env["BRIDGE_PUBLIC_URL"], ca, previous["other"]["access_token"]

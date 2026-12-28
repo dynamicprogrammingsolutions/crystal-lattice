@@ -10,11 +10,11 @@ allowances, quotas, billing, and push delivery are outside this task.
 
 ### Authentication discovery and client login
 
-- [ ] **P1** — A bridge exposes an unauthenticated, versioned public descriptor
+- [x] **P1** — A bridge exposes an unauthenticated, versioned public descriptor
   containing its effective authentication mode, public OIDC client settings,
   supported login flows, pairing policy, and capability version without
   exposing credentials or private provider configuration.
-- [ ] **P1** — The mobile application has a configured default bridge URL,
+- [x] **P1** — The mobile application has a configured default bridge URL,
   permits additional bridge URLs, and can discover each bridge's authentication
   configuration before connecting to or selecting a Crystal server.
 - [x] **P1** — Mobile has a default Authentik/OIDC login URL configurable in
@@ -35,11 +35,11 @@ allowances, quotas, billing, and push delivery are outside this task.
   bounds requests to both Authentik and the bridge. Its terminal and logs
   explain whether it will retry or the operator needs to sign in, and report
   when the server is available again.
-- [ ] **P1** — The private initial demo can use invitation-gated Authentik
+- [x] **P1** — The private initial demo can use invitation-gated Authentik
   username/password login before social providers are configured. Before a
   public iOS release offers Google, the same hosted flow offers and verifies
   working Apple login as an equivalent option.
-- [ ] **P1** — A terminal/server configured with only its bridge URL can
+- [x] **P1** — A terminal/server configured with only its bridge URL can
   discover the bridge's public authentication settings and complete interactive
   browser login or an appropriate headless/device flow.
 - [x] **P1** — Desktop can initiate bridge-account login through a directly
@@ -60,25 +60,25 @@ allowances, quotas, billing, and push delivery are outside this task.
   explicit approval for terminal device authorization and silent token refresh.
 - [x] **P1** — The deployed authentication sign-in uses the repository's Crystal
   Lattice logo and title with usable light, dark and phone layouts.
-- [ ] **P1** — Server registration requires the credential selected by the
+- [x] **P1** — Server registration requires the credential selected by the
   effective bridge profile: a valid OIDC access token in authenticated mode or
   an operator-controlled static server token in login-disabled private mode.
-- [ ] **P1** — Authenticated server registrations are bound to the verified
+- [x] **P1** — Authenticated server registrations are bound to the verified
   account subject, and an authenticated frontend discovers only currently
   connected servers registered under the same subject.
-- [ ] **P1** — The authenticated bridge supports deployment-level
+- [x] **P1** — The authenticated bridge supports deployment-level
   `required` and `disabled` pairing policies. Pairing-disabled operation is
   rejected unless account authentication is enabled.
-- [ ] **P1** — When pairing is disabled, selecting an owned server
+- [x] **P1** — When pairing is disabled, selecting an owned server
   automatically issues the account-bound connection credential needed by the
   existing proxy path and never prompts for a six-digit code.
-- [ ] **P1** — When pairing is required, the existing six-digit
+- [x] **P1** — When pairing is required, the existing six-digit
   request/confirm flow remains available and issues an account-bound pairing
   credential after successful confirmation.
-- [ ] **P1** — Pairing/connection resume and proxy access require current
+- [x] **P1** — Pairing/connection resume and proxy access require current
   account authorization and matching account/server ownership; a saved pairing
   credential cannot cross accounts or bypass account expiry.
-- [ ] **P1** — Account access has no challenge, allowance, purchase, bridge
+- [x] **P1** — Account access has no challenge, allowance, purchase, bridge
   usage quota, or application-level rate-limit policy in this milestone.
   Existing authentication-provider protections and pairing-attempt protection
   remain intact.
@@ -152,21 +152,21 @@ allowances, quotas, billing, and push delivery are outside this task.
   Ensure adequate active, persistent swap and observe performance during build,
   startup and real login/proxy use. Retire the old hostname without an alias,
   updating first-party defaults and documenting existing connection URL changes.
-- [ ] **P1** — Authentication is replaceable at code and protocol boundaries:
+- [x] **P1** — Authentication is replaceable at code and protocol boundaries:
   bridge enforcement and clients consume normalized public authentication
   descriptors and verified subjects rather than Authentik administration APIs.
-- [ ] **P1** — Local-open development and login-disabled static-server-token
+- [x] **P1** — Local-open development and login-disabled static-server-token
   profiles remain explicit and operational without Authentik. Unsafe
   open-plus-no-pairing configuration fails validation.
-- [ ] **P1** — Access and refresh credentials are excluded from ordinary
+- [x] **P1** — Access and refresh credentials are excluded from ordinary
   connection records, logs, diagnostics, URLs, public deployment output, and
   requests forwarded to the local backend.
-- [ ] **P1** — Mobile refresh credentials use platform secure storage; server
+- [x] **P1** — Mobile refresh credentials use platform secure storage; server
   refresh credentials use a private serialized credential store; desktop keeps
   only in-memory short-lived access obtained through the connected local server.
-- [ ] **P1** — Long-lived authenticated connections reauthenticate or close no
+- [x] **P1** — Long-lived authenticated connections reauthenticate or close no
   later than the documented authorization bound.
-- [ ] **P1** — Public guidance accurately distinguishes HTTPS/WSS transport
+- [x] **P1** — Public guidance accurately distinguishes HTTPS/WSS transport
   protection from end-to-end encryption and describes active-server-only
   discovery, pairing policy, invitation, revocation, and credential ownership.
 
@@ -1150,6 +1150,23 @@ under [Stage C](#stage-c--deployment-acceptance).
        deployment results before owner release approval. Task 177 owns hosted
        administration, invitation UX and mail. Push remains in task 176.
 
+       Finish Safari password saving on the final password-enrollment page.
+       Show the verified email for email invitations and open registration, or
+       the assigned username for username invitations, as the read-only sign-in
+       identifier with `autocomplete="username"`. Keep the display name distinct
+       and the two password fields marked `new-password`. Derive the enrolled
+       identity from the verified server-side reservation. Cover the three paths
+       in the browser integration suite and verify that the generated password
+       is offered with the correct identifier on a later sign-in in Safari.
+
+       Integrate the task changes with current `develop`, verify them, then
+       promote through `develop` to `main` and verify the pushed revisions and
+       CI. Compare each hosted component with the tested release and deploy
+       outstanding changes. Check issuer discovery, portal access and the
+       deployed credentials form. Existing personal workspace restarts are
+       outside the owner’s requested rollout. Record the results against the
+       credential requirement and final release checklist.
+
 Stage C remediation and the isolated rerun proceed alongside Stage E. See
 [December 14 run handoff](#stage-c-rerun--december-14-2026). Production changes
 remain separately gated.
@@ -1320,6 +1337,93 @@ both files out of Git, chat and logs. Registration leaves both providers
 inactive until the operator
 [configures the Authentik sources](../../bridge-elixir/docs/authentik-deployment.md#social-login)
 and approves activation. Confirm both real sign-ins on iOS in step 12.6.
+
+##### Step 12.7 human acceptance
+
+Use the updated hosted services and the existing signed iPhone app. Keep the
+administrator signed in in a separate browser. Use a fresh private session
+for each recipient, and open the verification link in that same session.
+Use two disposable addresses that can receive mail. Aliases work if they
+reach your inbox and each has a different address in Authentik.
+
+**Reuse a test address only if needed**
+
+- **Unused invitation.** On the bridge website, open **Administration →
+  Invitations**, open the invitation and choose **Revoke** before creating a
+  new one. To keep the same link, use **Copy link** or **Send email** instead.
+- **Interrupted before email verification.** If the invitation has already
+  been consumed, create a replacement for the same address or assigned
+  username. Use the newest link. Leave the unverified reservation in place.
+- **Enrolled tester.** **Disable bridge access** leaves the account and its
+  address in use. Prefer a new address. To start over with the same address,
+  sign the disposable tester out and stop any server using it. In Authentik
+  open `/if/admin/` on the issuer as an administrator. Under **Directory →
+  Users**, search for the full email and verify the external account under
+  `users/bridge`. Select only that test account, choose **Delete** at the top
+  right, review the affected objects and confirm **Delete**. This permanently
+  removes the identity. Never delete an operator, a service account or a
+  real user's account for this test. Re-enrollment creates a new identity.
+  Sign in again on each client and register the server under that account.
+
+**Email and username invitations**
+
+1. Go to **Administration → Invitations → Invite user**. Choose **Email**,
+   enter the first address and select **Create invitation**. Confirm that the
+   link is available and no invitation email has been sent yet.
+2. Select **Copy link**, then **Send email**. Compare the destination of the
+   emailed button with the copied URL privately. Open one of them, select
+   **Continue**, verify the fixed address, choose a password and enter a
+   display name. Expect the welcome instructions and immediate bridge access.
+   Reopening the link in a fresh private session must not enroll a second user.
+3. Choose **Invite user → Username** with an unused username. Create and copy
+   the invitation. There should be no send action. Open the link as the second
+   tester. Confirm the username is assigned, supply the second address and
+   verify it. Finish enrollment and sign in with the assigned username.
+4. Check that both testers have access under **Users** and can reach their
+   account pages without an approval request or an Authentik admin screen.
+
+**Physical iPhone**
+
+Use the existing signed app and the same trusted Wi-Fi as the Mac. The
+operator prepared a temporary pairing-required bridge and a disposable
+account. Keep Docker running. From the sign-in worktree root on the Mac,
+open the prepared test folder in a terminal and reveal its public certificate.
+
+```bash
+cd .crystal/release-175/iphone
+open -R BridgeTest.cer
+```
+
+AirDrop only `BridgeTest.cer` to the phone. Install the downloaded profile in
+Settings, then open **General → About → Certificate Trust Settings** and enable
+trust for **Crystal Lattice iPhone test Dec 27**. This certificate expires
+December 30, 2026 at 14:55 UTC. Prepare a fresh fixture if the certificate
+has expired or the Mac has changed addresses. Do not ignore TLS warnings.
+
+In the same terminal, copy the temporary password and start the test server.
+
+```bash
+pbcopy < password
+./server
+```
+
+1. Wait for **Registered server with bridge**. On the iPhone, allow local
+   network access and select **New connection → Automatic Discovery →
+   BridgeTest**. Open the session list and return to Home.
+2. Select **New connection → Bridge Service → Add New Bridge**. Enter the
+   temporary HTTPS bridge address supplied by the operator. Choose **Log in**
+   for that bridge and enter `pair-test` with the copied password. Leave the
+   global account settings alone. Select **Connect to Bridge** if needed.
+3. Select **BridgeTest**. Enter the six digits printed on the Mac and open a
+   session. Disconnect, then reopen the saved **bridge** connection. Expect
+   no second code. The connection from Automatic Discovery is separate.
+4. Stop the test server with **Ctrl+C**. Remove the temporary certificate
+   profile under **Settings → General → VPN & Device Management** and clear
+   the clipboard with `pbcopy </dev/null`. The operator can remove the
+   isolated project after acceptance.
+
+Report email invitation, username invitation, Bonjour and bridge pairing with
+saved reconnect. Keep links, passwords, codes and raw logs private.
 
 ### Testing strategy
 
@@ -1693,7 +1797,7 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **Step 12 · acceptance preparation:** One single-use, 24-hour owner
   enrollment invitation and migration instructions handed off. See the
   [handoff evidence](#stage-d-verified-handoff--december-4-2026).
-- [ ] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
+- [x] **Human test · step 12, terminal:** Use an invited local Authentik account to log in from a server configured only with the demo bridge URL; confirm it registers.
 - [x] **Owner plan approval · steps 12.1 → 12.3 → 12.2:** Execute one step
   at a time, each with automated E2E including Detox and XCTest. Approved
   December 5, 2026; the broader Desktop Accounts surface remains postponed.
@@ -1808,13 +1912,33 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.6e** — Implement and verify issuer and client callback handling.
 - [x] **12.6f** — Implement and verify account-aware connection recovery.
 - [x] **12.6g · automation** — Integrated and native regression checks.
-- [ ] **12.6g · owner approval** — Confirm the hosted deployment commands.
-- [ ] **12.6g · deployment** — Deploy and verify the combined update.
-- [ ] **12.6g · physical iOS** — Owner checks switching, cancellation and reconnection.
-- [ ] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
+- [x] **12.6g · release preparation** — Commit `75385dc3a`, verify the AMD64 portal image, stage it and check the private backup.
+- [x] **12.6g · owner approval** — Confirm the hosted deployment commands.
+- [x] **12.6g · deployment** — Deploy and verify the combined update.
+- [x] **12.6g · physical iOS** — Owner checks switching, cancellation and reconnection.
+- [x] **Human test · step 12.6, social login on iOS:** On the signed build, verify both choices in the hosted chooser, complete both logins via `ASWebAuthenticationSession` and check server ownership and access.
 - [x] **Automated test · step 12.7, account disablement:** Portal removal
   and whole-account deactivation denied new access and renewal. Both existing
   bearer tokens were rejected after expiry in the [local run](#revocation-and-expiry-closeout).
+- [x] **12.7 · Evidence review.** Reconcile the deployment matrix, isolated
+  database restore, account isolation and completed client acceptance.
+- [x] **12.7 · Automated verification.** Exercise signing-key rotation and
+  real authenticated channel expiry with rejected renewal.
+- [x] **12.7 · Credential and compatibility review.** Check storage, logs,
+  forwarding, saved connections, pairing and direct connection evidence.
+- [x] **12.7 · Documentation.** Review public support and recovery guidance.
+- [x] **12.7 · Hosted update.** Owner activated the bridge. Applied the issuer
+  update and [verified the deployment](#step-127--hosted-deployment-and-phone-preparation).
+- [x] **12.7 · Safari password saving.** Implement the credential-form correction and verify all three enrollment paths.
+- [ ] **12.7 · Release branches and deployment.** Merge and push `develop` and `main`, verify CI and deploy outstanding hosted changes.
+- [ ] **12.7 · Human test · Safari Passwords.** Generate and save a password on the deployed form. Verify the saved identifier and use AutoFill on the next sign-in.
+- [x] **12.7 · Human test · invitations.** Follow the [acceptance instructions](#step-127-human-acceptance). Create an email invitation, copy the
+  link before sending and confirm the message uses that link. Create a username
+  invitation, copy the link and verify the recipient can enroll with a verified
+  email address. Use separate fresh identities.
+- [x] **12.7 · Human test · physical iOS.** Follow the [iPhone steps](#step-127-human-acceptance). Select the advertised server via
+  Bonjour. On an isolated pairing-required bridge, sign in, enter the terminal
+  code and reconnect using the saved connection. Keep the demo code-free.
 - [ ] **Owner approval · step 12.7, invited release:** Review isolation, automated
   revocation, recovery and support evidence. Task 177 records the original
   hosted portal acceptance. Verify the new invitation flow separately here.
@@ -4739,3 +4863,191 @@ then apply the managed identity profile and portal with the two existing
 database and registration setting. Verify the release before owner testing.
 Use a new iOS build and updated server plugin and Desktop for the new client
 behavior. Keep real deployment details in private operations records.
+
+### Step 12.6g · Release staging · December 23, 2026
+
+The owner authorized commit and deployment. The release includes registration
+recovery `9dc19194f` and account switching `75385dc3a`. The local AMD64 build
+used the prior build-only Erlang emulation setting after the initial builder
+failed. Startup, health, public configuration, landing page, invitation creation
+and delivery controls passed local checks. The staged image configuration
+digest matched the local artifact. Archive integrity, the database dump catalog
+and backup checksums passed. All five services remained healthy on the previous
+release. Activation still requires confirmation of the service and configuration
+changes. Pin `BRIDGE_ADMIN_REVISION` to the full `75385dc3a` commit. Retain the
+registration setting, relay and database. Verify both issuer and portal before
+physical acceptance. The private operations guide identifies the backup.
+
+### Step 12.6g · Hosted activation · December 23, 2026
+
+The owner confirmed all three operations. After checking the existing backup,
+active revision and image, applied `75385dc3a` with `portal.sh identity`,
+updated the two private image references and ran `portal.sh up`. Both issuer
+processes matched the committed identity code and verification template.
+The portal runs the staged AMD64 image. Existing portal sessions ended.
+Registration remained open. The relay and PostgreSQL container IDs were
+unchanged. All five services were healthy and public and private health,
+discovery and portal checks passed. Both issuer discovery documents advertised
+the correct issuer. The chooser offered Apple and Google.
+
+Fresh hosted test attempts used the issuer-generated Apple challenge and a
+simulated cancellation. The native request returned `access_denied` and the
+original state to the mobile callback. The portal request returned to its own
+callback and home with `login=failed` and no authenticated portal session.
+No external provider account was used during deployment verification.
+
+### Step 12.6g · Physical iPhone acceptance · December 25, 2026
+
+The owner confirmed successful acceptance on the signed iPhone build from
+`75385dc3a` after outbound connectivity to the providers was restored. This
+closes the hosted Apple and Google sign-in and account recovery checkpoints
+for steps 12.6 and 12.6g.
+
+### Step 12 · Standalone terminal acceptance · December 25, 2026
+
+The owner confirmed that the standalone terminal test passed. In a fresh
+workspace with only the demo bridge URL configured, an invited user completed
+`auth login bridge` and device approval, checked the saved login with
+`auth status bridge`, and started the server with `--server --enable-bridge`.
+The server registered without Desktop or mobile initiating sign-in. Step 12.7
+invited-release approval remains open.
+
+### Step 12.7 · Release evidence review · December 26, 2026
+
+Merged `origin/develop` through `4fdc59cef` by fast-forward. Existing local
+changes were preserved. The following evidence belongs to this release review.
+
+- BRG-018 and BRG-020 cover descriptor fields, policy validation, OIDC and
+  static registration, active ownership and isolation through HTTP and
+  channels. The [connectivity requirements](../../docs/development/specifications/bridge-connectivity/requirements.md)
+  link the contract to the SDK and service checks. The account flow uses
+  discovery and verified subjects without an Authentik admin dependency or
+  additional quota, purchase or challenge service.
+- Configured/default and additional login profiles were exercised in the
+  [native checks](#browser-confirmation--final-native-results). The physical
+  iPhone accepted code-free access. The [deployment runs](#deployment-matrix-closeout)
+  cover local-open, static-token, both OIDC pairing policies and cleanup.
+  Physical six-digit entry remains distinct from those runs.
+- `tasks/20260821-modular-bridge-access-platform/177-hosted-bridge-administration.md` records the successful
+  December 16 disposable EC2 run `cl-oidc-e2e-a9ceff35f6`. The hosted test's
+  `verify_restore` restored the archive into a separate PostgreSQL database
+  and compared five original account IDs. The release rollback and return
+  preserved account identity, portal secrets and an outstanding invitation.
+  This covers isolated database recovery. It did not restore the live demo.
+- [Revocation and expiry](#revocation-and-expiry-closeout) covers HTTP denial
+  after expiry. Open-channel termination requires separate evidence. The
+  original hosted invitation acceptance predates the separate **Create**,
+  **Copy** and **Send** actions and the username-only option.
+
+### Step 12.7 · Authorization and compatibility checks · December 26, 2026
+
+- `test/fixture/bridge-auth/authorization.py` used the pinned Authentik,
+  a fresh PostgreSQL volume, real Chromium grants and the Compose bridge.
+  The bridge accepted replacement and rollback keys without restarting,
+  rejected still-unexpired tokens after their signing key was removed from
+  the refreshed key set and rejected renewal after grant revocation. Both
+  app and registered-server channels closed at expiry. Rejoining on each
+  socket failed, the registration disappeared and a separate authorized
+  Python server remained visible. These are local results with a 30-second
+  lifetime and zero skew. The pinned issuer publishes one signing key.
+  The Elixir discovery test exercised an overlapping two-key issuer separately.
+- The first deployment logged the current access token on Phoenix joins.
+  Tests reproduced this, unfiltered bridge headers in full and chunked legacy
+  requests, logging of pairing codes and session IDs, and a partial join token
+  in Python WebSocket debug frames. Changed parameter filtering, request-header
+  handling and logging. Keep the terminal pairing banner for the server owner.
+  Redeployment of the bridge and restart of updated Python clients are separate
+  from these local checks. Treat earlier logs as sensitive.
+- The mobile manager stores grants with Keychain by issuer and client. The
+  server plugin replaces its mode 0600 credential file under a file lock.
+  Desktop forwards the browser callback and receives status. The SDK account
+  test denied cross-account resume, preserved the saved pairing and restored
+  owner access. iOS Detox passed six-digit pairing, saved-session reconnect
+  and direct HTTP setup in the Release simulator build. The Bonjour Docker
+  fixture mounted the wrong directory and assumed a fixed port. Two isolated
+  containers now install the actual CLI and discover and call its advertised
+  HTTP endpoint. Physical Bonjour selection and authenticated six-digit entry
+  remain distinct from these results.
+
+### Step 12.7 · Credential fixes and verification · December 26, 2026
+
+The branch subsequently fast-forwarded to `origin/develop` at `d2cdbb8d5`.
+The two extra commits concerned installer releases and their checks. No
+merge conflicts occurred. Edits already in the worktree were retained.
+
+The expanded log check found the rejected refresh token in an Authentik
+2026.8.5 warning after revocation. No active refresh token was found in the
+sampled logs. The managed issuer now filters structured token fields while
+keeping the error reason. The base Compose file mounts the filter under
+`/data/user_settings.py`. The portal imports it alongside the callback
+middleware. Both deployment paths package it with their identity release,
+including installations whose earlier base profile lacks this file.
+The final disposable run required a visible filtered denial, checked the
+actual grant values against Compose, device-login and Python server logs,
+and passed. The log checks apply to the tested revision. Keep the credential
+requirement open until the hosted instance also runs the fixes.
+
+| Boundary | Evidence |
+| --- | --- |
+| Bridge | 84 Elixir tests passed. Four pre-existing placeholder or disabled WebSocket tests were skipped. New channel coverage exercises required pairing, owner resume, wrong-account denial and legacy header filtering. |
+| Server and SDK | 149 Python tests passed with the hosted demo probe deselected. The separate Docker Bonjour test passed. 440 SDK tests, the authenticated SDK integration and all five bridge E2E cases passed. |
+| Mobile | 72 component tests and both iOS simulator Detox flows passed. The first combined run timed out during a saved-endpoint assertion and an SDK backend startup. Separate reruns passed without relaxing assertions. The abandoned test backend was stopped. |
+| Portal | Real local Authentik, PostgreSQL, Chromium, captured mail, Python server, bridge and SDK passed with simulated upstream social responses. Verified email and assigned username invitations, explicit delivery, verification, replay/expiry denial, SMTP retry, isolation, removal, deactivation and log checks. No external mail was sent. |
+| Deployment | 90 deployment tests with Docker Compose checks enabled and the recording AWS script passed against a disposable Git snapshot containing the edits. This verified packaging and command contracts. The earlier live AWS results are separate. |
+| Documentation | Updated the quickstart, protocol, account management, EC2 and identity deployment guides. Removed unsupported terminal logout instructions. Reviewed TLS visibility, credential ownership, access removal, recovery and key replacement. All 20 documentation tests and the strict site build passed. |
+
+The hosted deployment and personal devices were unchanged. Do not copy raw
+logs for review. Review the running version and log retention privately before
+inviting testers. Reuse the installed iPhone app. The earlier LAN issuer's
+certificate and CA expired in December. Prepare a separate trusted endpoint
+for authenticated code pairing so the demo pairing policy stays unchanged.
+
+### Step 12.7 · Hosted deployment and phone preparation
+
+On December 27, 2026 the owner activated the tested AMD64 bridge image from
+`38df2fe1a` and removed old test accounts. Verified the image and the existing
+rollback backup. Took and checked a fresh PostgreSQL backup after user removal.
+Deployed the matching `portal.sh identity` release. The portal application,
+PostgreSQL and running relay were unchanged during issuer activation. Kept
+registration open and hosted pairing disabled. The prior 90 deployment tests
+included unrelated edits. The isolated committed revision passed 83 deployment
+tests and the recorded AWS checks.
+
+Both issuer services loaded the expected files. All five services were healthy.
+Public and private endpoints passed. A fresh browser reached the password form
+and Apple and Google buttons. Both issuer processes reached the providers and
+negotiated Oregon SES STARTTLS. No test email was sent. The initial HTTP 500
+and 503 responses were confined to startup. The follow-up sample included a
+successful token exchange, six redacted bridge joins and no matching unmasked
+token fields or HTTP 5xx responses. No live grant was revoked for testing.
+
+Prepared the [physical iPhone test](#step-127-human-acceptance) separately.
+The Mac completed disposable CLI device login, browser PKCE login, Bonjour
+lookup, direct HTTP, OIDC six-digit pairing, saved resume and a proxied request.
+The isolated bridge and issuer remain available. The server was stopped so
+the tester can see the code in their terminal. Actual phone interactions and
+live invitation delivery remain for the owner. No personal server was stopped.
+
+### Step 12.7 · Owner acceptance on December 27, 2026
+
+The owner confirmed that the hosted email and assigned-username invitations,
+physical iPhone Bonjour discovery, authenticated six-digit pairing and saved
+reconnection worked. The isolated test server was stopped. Its five Compose
+containers, database volume and network were removed and their absence verified.
+
+**Safari password saving.** During acceptance, Safari saved the display name
+as the login identifier. The owner included this correction in step 12.7 and
+removed personal workspace restarts from the rollout.
+
+### Step 12.7 · Password saving and release promotion
+
+The password prompt now renders the verified email or assigned username beside
+the two password fields. The label is **Sign in as** and the input is read-only
+with `autocomplete="username"`. The disposable social-enabled suite passed
+all three enrollment paths through Authentik, including validation of the
+rendered form, actual account creation and subsequent password sign-in. Portal
+deployment tests passed with the Docker Compose gate enabled (13 tests).
+The owner's Safari Passwords check remains open until the hosted update.
+
+Closed the credential-handling requirement against the December 26 regression
+evidence and December 27 hosted deployment and log sampling recorded above.

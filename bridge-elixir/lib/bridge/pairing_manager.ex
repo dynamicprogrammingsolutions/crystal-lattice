@@ -62,9 +62,7 @@ defmodule Bridge.PairingManager do
 
         case safe_send(server_info.channel_pid, {:pairing_requested, client_id, code, expires_at}) do
           :ok ->
-            Logger.info(
-              "🔑 Pairing code generated: #{code} for server #{server_id}, client #{client_id}"
-            )
+            Logger.info("🔑 Pairing code generated for server #{server_id}, client #{client_id}")
 
             {:reply, {:ok, code, expires_at}, state}
 
@@ -107,7 +105,7 @@ defmodule Bridge.PairingManager do
     |> Enum.each(fn {key, request} ->
       if DateTime.compare(request.expires_at, now) == :lt do
         :ets.delete(@table_name, key)
-        Logger.debug("🧹 Expired pairing code removed: #{request.code}")
+        Logger.debug("🧹 Expired pairing code removed")
       end
     end)
 

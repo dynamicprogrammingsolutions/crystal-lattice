@@ -128,8 +128,9 @@ release in 175.
 
 The signed iOS social-login test in
 `tasks/20260821-modular-bridge-access-platform/175-hosted-demo-and-invited-tester-release.md`
-uses the system browser and hosted Authentik chooser. Native Apple and Google
-sign-in is a separate follow-up in
+passed on December 25, 2026. The owner accepted Apple and Google sign-in
+through the system browser and hosted Authentik chooser. Native Apple and
+Google sign-in is a separate follow-up in
 `tasks/20260821-modular-bridge-access-platform/179-native-ios-bridge-sign-in.md`.
 The invited release can finish independently of native iOS integration.
 

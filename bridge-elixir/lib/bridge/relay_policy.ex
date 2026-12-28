@@ -1,6 +1,18 @@
 defmodule Bridge.RelayPolicy do
-  @moduledoc "Browser boundary for a relay that shares its origin with a portal."
+  @moduledoc "Credential and browser boundaries for bridge relay traffic."
   def shared?, do: System.get_env("BRIDGE_SHARED_ORIGIN") == "true"
+
+  # Application Authorization is independent of bridge credentials. The
+  # legacy channel carries a map, while HTTP supplies a list of pairs.
+  def application_request_headers(headers) when is_map(headers) or is_list(headers) do
+    for {name, value} <- headers,
+        is_binary(name),
+        String.downcase(name) not in ["x-crystal-bridge-access-token", "x-crystal-bridge-token"],
+        into: %{},
+        do: {name, value}
+  end
+
+  def application_request_headers(_headers), do: %{}
 
   # Only metadata needed for SDK decoding crosses from a connected server.
   # In particular, never interpret server-supplied cookies, redirects or proxy controls.

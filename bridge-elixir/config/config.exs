@@ -13,6 +13,9 @@ config :bridge, Bridge.Endpoint,
   pubsub_server: Bridge.PubSub
 
 config :phoenix, :json_library, Jason
+# Channel parameters contain account and server tokens, pairing codes and
+# opaque application requests. Keep event names and timings, never values.
+config :phoenix, :filter_parameters, {:keep, []}
 
 config :logger, :console,
   format: "$time $metadata[$level] $message\n",

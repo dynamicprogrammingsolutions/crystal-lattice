@@ -48,8 +48,15 @@ each profile. Deployment environment variables are listed in the
 
 HTTP clients send account access tokens in
 `X-Crystal-Bridge-Access-Token`. Pairing and pairing-disabled connection
-credentials use `X-Crystal-Bridge-Token`. Application `Authorization`
-remains available to the local backend.
+credentials use `X-Crystal-Bridge-Token`. The relay removes both headers before
+forwarding HTTP, full WebSocket and chunked WebSocket requests. Application
+`Authorization` remains available to the local backend.
+
+WebSocket clients send `access_token` in the channel join payload. The bridge
+closes the authenticated channel at token expiry. A connected socket can
+remain open, but the client must join again with a current token. A saved
+pairing alone cannot authorize a request. HTTP token validation also allows
+the configured clock skew (30 seconds by default).
 
 With pairing disabled, an authenticated frontend authorizes an owned server
 through `POST /bridge/v1/servers/authorize` and obtains its connection

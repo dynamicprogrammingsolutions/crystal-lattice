@@ -18,6 +18,22 @@ behavior. Keep automation, isolated fixtures and physical acceptance distinct.
   rotation and isolated restore checks. A successful restart does not prove a
   backup can restore identity. Verify test resource cleanup after failures.
 
+## Credential expiry and key replacement
+
+From the repository root, run the disposable test with Docker Compose,
+Playwright Chromium and the CLI environment available.
+
+```bash
+.venv/bin/python test/fixture/bridge-auth/authorization.py
+```
+
+It exercises public discovery, real PKCE grants, replacement and rollback
+through Authentik, rejection of revoked renewal, expiry of live server and
+app channels, registration cleanup and log redaction. Its 30-second tokens
+and zero skew apply only to that deployment. From `bridge-elixir`, run
+`mix test test/bridge/oidc_discovery_integration_test.exs` for an issuer
+that publishes both signing keys during rotation.
+
 ## Prepared remote-host acceptance
 
 Prepared remote-host deployment has separate coverage:
@@ -67,8 +83,8 @@ physical device UX retain their separate manual checkpoints.
 
 ## Identity assets and portal
 
-Both AWS identity source archives must contain the account-switch blueprint and
-all logo variants. The local recording-AWS lifecycle test checks the actual
+Both AWS identity source archives must contain `user_settings.py`, the
+account-switch blueprint and all logo variants. The local recording-AWS lifecycle test checks the actual
 uploaded archive members. Compose consumers and the real browser fixture verify
 that the blueprint and mounted media operate on the pinned Authentik version.
 

@@ -303,6 +303,13 @@ def test_social_overlay_survives_ssh_release(tmp_path):
     assert "private-value" not in overlay
     assert "${PORTAL_RELEASE}/social/sources.yaml" in overlay
     assert (store / revision / "social/sources.yaml").is_file()
+    # The script packages the selected Git revision, which may predate the filter.
+    if "crystal_logging" in (store / revision / "social/user_settings.py").read_text():
+        assert (store / revision / "social/crystal_logging.py").is_file()
+        assert (
+            "${PORTAL_RELEASE}/social/crystal_logging.py:/data/crystal_logging.py:ro"
+            in override.read_text()
+        )
 
 
 @pytest.mark.parametrize(

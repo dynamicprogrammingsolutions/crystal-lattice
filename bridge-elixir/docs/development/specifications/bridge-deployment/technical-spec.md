@@ -154,6 +154,11 @@ Account tokens, static server tokens, OIDC provider secrets, Apple/Google
 credentials, refresh credentials, and tester records must not be written to
 proxy access logs, application logs, deployment output, or public config.
 `/bridge/v1/authentication` exposes only public OIDC client metadata.
+Phoenix filters all channel parameter values, including refused joins. The
+managed issuer filters structured token fields before console rendering.
+The base Compose installation mounts `user_settings.py` directly. Portal
+releases carry the same filter as `crystal_logging.py` so their own settings
+retain both the filter and the account middleware on older installations.
 
 ## Authentik-backed deployment
 
@@ -433,8 +438,10 @@ access and existing login even when the mail provider is unavailable.
   is stateless and signed, provided the signing configuration is unchanged.
 - Authenticated access additionally requires a current account token and
   matching subject, so a pairing credential alone does not restore access.
-- Authentik persistence backup/restore and signing-key rotation require an
-  overlap/acceptance procedure before hosted invitation release.
+- Verify database recovery in isolation. The pinned Authentik provider
+  publishes a single signing key. Exercise replacement and rollback, and test
+  overlapping key sets separately with a multi-key issuer. See the
+  [rotation procedure](../../../authentik-deployment.md#rotate-the-issuer-signing-key).
 
 ## Operating guides
 

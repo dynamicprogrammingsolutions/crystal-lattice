@@ -80,6 +80,26 @@ defmodule Bridge.AuthenticatedChannelsTest do
     assert is_binary(pairing_token)
     assert :ets.tab2list(:bridge_pairing_codes) == []
 
+    for event <- ["http_request", "http_request_init"] do
+      ref =
+        push(owner_socket, event, %{
+          "request_id" => UUID.uuid4(),
+          "session_id" => session_id,
+          "method" => "GET",
+          "path" => "/sessions",
+          "body" => nil,
+          "headers" => %{
+            "X-Crystal-Bridge-Access-Token" => "private-account",
+            "x-crystal-bridge-token" => "private-pairing",
+            "Authorization" => "Bearer application"
+          }
+        })
+
+      assert_push(^event, %{headers: forwarded})
+      assert forwarded == %{"Authorization" => "Bearer application"}
+      if event == "http_request_init", do: assert_reply(ref, :ok, _)
+    end
+
     {:ok, other_socket} = connect(Bridge.Socket, %{"type" => "app"})
 
     {:ok, _reply, other_socket} =
@@ -108,6 +128,60 @@ defmodule Bridge.AuthenticatedChannelsTest do
       })
 
     assert_reply(cross_account_request_ref, :error, %{reason: "account_mismatch"})
+  end
+
+  test "required six-digit pairing binds resume to the verified account", context do
+    Agent.update(Bridge.AccessPolicy, &%{&1 | pairing_mode: :required})
+    server_id = UUID.uuid4()
+    owner = %{"access_token" => sign_access_token(context, "account-a")}
+    {:ok, server} = connect(Bridge.Socket, %{"type" => "server"})
+    {:ok, _, server} = subscribe_and_join(server, "server:#{server_id}", owner)
+
+    registration =
+      push(server, "register", %{
+        "server_id" => server_id,
+        "display_name" => "Owner",
+        "computer_name" => "test.local"
+      })
+
+    assert_reply(registration, :ok, %{status: "registered"})
+    {:ok, app} = connect(Bridge.Socket, %{"type" => "app"})
+    {:ok, _, app} = subscribe_and_join(app, "app:owner", owner)
+    auto = push(app, "authorize_server", %{"server_id" => server_id})
+    assert_reply(auto, :error, %{reason: "pairing_required"})
+    request = push(app, "pair_request", %{"server_id" => server_id})
+    assert_reply(request, :ok, %{status: "requested"})
+    assert_push("pairing_requested", %{code: code})
+    assert code =~ ~r/^\d{6}$/
+    submit = push(app, "pair_submit", %{"server_id" => server_id, "code" => code})
+    assert_reply(submit, :ok, %{pairing_token: token})
+    saved = %{"server_id" => server_id, "pairing_token" => token}
+    {:ok, other} = connect(Bridge.Socket, %{"type" => "app"})
+
+    {:ok, _, other} =
+      subscribe_and_join(other, "app:other", %{
+        "access_token" => sign_access_token(context, "account-b")
+      })
+
+    wrong = push(other, "resume_session", saved)
+    assert_reply(wrong, :error, %{reason: "account_mismatch"})
+    resume = push(app, "resume_session", saved)
+    assert_reply(resume, :ok, %{session_id: _})
+  end
+
+  test "Phoenix redacts login and relay parameters for both channel types" do
+    params = %{
+      "access_token" => "access-value",
+      "server_token" => "server-value",
+      "pairing_token" => "pairing-value",
+      "code" => "123456",
+      "headers" => %{"Authorization" => "Bearer private-value"},
+      "body" => "request-value"
+    }
+
+    filtered = inspect(Phoenix.Logger.filter_values(params))
+    refute filtered =~ "-value"
+    refute filtered =~ "123456"
   end
 
   test "OIDC channels reject missing account credentials" do

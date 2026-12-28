@@ -104,7 +104,8 @@ def main() -> None:
             dest = directory / "blueprints" / name
             shutil.copyfile(PROFILE / "blueprints" / name, dest)
             dest.chmod(0o644)
-        shutil.copyfile(PROFILE / "compose.yml", directory / "compose.yml")
+        for name in ("compose.yml", "user_settings.py"):
+            shutil.copyfile(PROFILE / name, directory / name)
         for path in ("authentik-data", "custom-templates", "certs"):
             (directory / path).mkdir()
             (directory / path).chmod(0o777)

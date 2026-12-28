@@ -165,10 +165,13 @@ on sign-in. The bootstrap administrator can use `akadmin` without email.
 Apply the issuer profile and matching portal image together. During a mixed
 version rollout, invitation creation can be unavailable until both are updated.
 
-Use the pinned Authentik version. Check for an existing `/data/user_settings.py`
-inside the identity container first. This profile mounts its own settings
-and callback code read-only and requires a dedicated issuer without competing
-custom settings. Preserve any other site's existing settings separately.
+Use the pinned Authentik version on a dedicated issuer. The base profile
+mounts its credential filter at `/data/user_settings.py`. The portal supplies
+its own settings there and loads the same filter from `/data/crystal_logging.py`.
+Preserve any custom settings before applying the profile. For an existing
+portal deployment, apply the matching identity release to update the filter.
+A bridge-only deployment or a sign-in blueprint update leaves the running
+issuer unchanged.
 
 Create `bridge-social.env` beside the remote private runtime environment file.
 Set mode `0600`. Use Compose environment syntax with one assignment per line
