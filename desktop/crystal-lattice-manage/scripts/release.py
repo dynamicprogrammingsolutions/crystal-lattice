@@ -1513,6 +1513,22 @@ def fetch_json(url: str) -> Any:
         return json.load(response)
 
 
+def fetch_json_when_there(url: str) -> Any:
+    """The JSON document the domain serves at ``url``, or None when it holds
+    nothing there: a private bucket behind the domain answers a missing key
+    with "forbidden". Any other failure is the failure it is."""
+
+    import urllib.error
+    import urllib.request
+
+    try:
+        return fetch_json(url)
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 404):
+            return None
+        raise
+
+
 def fetch_text(url: str) -> str:
     import urllib.request
 
@@ -1652,10 +1668,14 @@ def tool_document(version: str, url: str, records: dict[str, Any]) -> dict[str, 
                 "sha256": archive["sha256"],
             }
         )
-    installers = fetch_json(
+    # The tool's Windows installers are published by the application's
+    # release (only a Windows machine builds them). Until that release has
+    # come, the document lists the archives alone; the application's release
+    # then writes this document again, with the installers.
+    installers = fetch_json_when_there(
         f"{url}/crystal-lattice-cli-v{version}-windows-installers.json"
     )
-    for file in installers["files"]:
+    for file in (installers or {}).get("files", []):
         files.append(
             {
                 "target": file["target"],

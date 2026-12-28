@@ -314,6 +314,8 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
         },
     }
     monkeypatch.setattr(manage, "fetch_json", lambda url: documents[url])
+    # The installers' index is fetched through `fetch_json`, which the line
+    # above replaces; nothing here reaches a domain.
     monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
     monkeypatch.setattr(manage, "base_url", lambda profile, environ: base)
     monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
@@ -356,6 +358,18 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
         "installer"
     ] * 2
     assert tool_document["files"][6]["url"].startswith(tool_base)
+
+    # The tool's release may come before the application's, which publishes
+    # the tool's Windows installers: the tool's first release by its tag
+    # (0.2.6, run 52340134813) failed here on the missing index. The
+    # document then lists the archives alone.
+    monkeypatch.setattr(manage, "fetch_json_when_there", lambda url: None)
+    code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
+    assert code == 0, err
+    result = json.loads(out.strip().splitlines()[-1])
+    assert result["written"]["cli"]["files"] == 6
+    tool_document = yaml.safe_load((output / "cli.yaml").read_text())
+    assert [file["form"] for file in tool_document["files"]] == ["archive"] * 6
 
 
 def test_builds_of_one_commit_starting_together_find_the_checkout_whole(
@@ -925,3 +939,22 @@ def test_current_is_the_publishers_own_switch(app: ManageHub) -> None:
         "--profile",
     ]
     assert app.uploads() == []
+
+
+def test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+
+    def refusing(url: str) -> Any:
+        raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+
+    monkeypatch.setattr(manage, "fetch_json", refusing)
+    assert manage.fetch_json_when_there("https://download.example/none.json") is None
+
+    def broken(url: str) -> Any:
+        raise urllib.error.HTTPError(url, 500, "Server Error", None, None)
+
+    monkeypatch.setattr(manage, "fetch_json", broken)
+    with pytest.raises(urllib.error.HTTPError):
+        manage.fetch_json_when_there("https://download.example/none.json")

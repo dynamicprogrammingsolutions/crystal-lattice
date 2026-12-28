@@ -669,6 +669,17 @@ The first release through the new path is the tool's 0.2.5.
     against the old condition). The release is repeated by hand for the same
     tag, which is the documented way of finishing a release whose run fell
     short: the website step then runs.
+  - **The website step then failed on the tool's Windows installers**
+    (run 52340134813, HTTP 403): the tool's document on the website lists
+    the installers from the domain's index of them, and that index is
+    published by the application's release (only a Windows machine builds
+    them). The tool's release normally comes first — the application
+    carries the tool's released archives — so the tool's document is
+    written from the archives alone until the application's release, which
+    writes the document again with the installers
+    (`fetch_json_when_there`: a missing key is "not there", any other
+    failure is the failure). Tests: the `site` test's second half, and
+    `test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not`.
 
 ## Decisions recorded
 
