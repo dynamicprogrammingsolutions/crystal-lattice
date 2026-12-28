@@ -95,4 +95,4 @@ the names of the commands and the places of the documentation.
 | ID | Requirement |
 | --- | --- |
 | REL-035 | A product's release ends with the website naming the released version, without a step by hand. |
-| REL-036 | The documentation site is deployed by a rule of its own, decided for it separately: a released version, or every commit. Its deploy commands work from any branch or commit. |
+| REL-036 | The site and the documentation deploy automatically from the main branch, to staging and to production, without an approval. They can also be published from any branch, to production or to staging alone. |

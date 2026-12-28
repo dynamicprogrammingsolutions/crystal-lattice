@@ -185,15 +185,19 @@ The first release through the new path is the tool's 0.2.5.
 - **Q-72-1 — What do the automatically deployed docs follow?** The user
   wants the documentation to stay updated automatically; whether it follows
   a released version tag of the tool, every commit, or something else is "a
-  deliberate separate decision" (2026-12-27). Not made. Until it is, the
-  site's deployment does not change, and the deploy commands must work from
-  whatever branch or commit they are started from.
+  deliberate separate decision" (2026-12-27). *Answered 2026-12-27 (the
+  user): the docs and the production site update from `main` automatically;
+  they can also be published from any branch, and to staging alone; no
+  deployment waits for an approval* (D-73-1).
 - **Q-72-2 — May the website's production be published from a commit that
-  is not on `main`, and does its `production-sites` approval stay?** For
-  the website's stage.
+  is not on `main`, and does its `production-sites` approval stay?**
+  *Answered 2026-12-27 (the user): from any branch; the approval is
+  removed* (D-73-1, D-73-2).
 - **Q-72-3 — One source for the version and the build number of the Apple
   products?** *Recommendation:* the Xcode project, where Xcode reads both,
-  bumped by one script. For the mobile and the desktop stage.
+  bumped by one script. *Answered 2026-12-27 (the user): agreed — the
+  version is in one place and bumped with one script; which place is each
+  product's choice* (D-73-3).
 
 ## Implementation Notes
 
@@ -1238,6 +1242,25 @@ marker in the built pages tells which commit each target shows.
 *Questions:* Q-72-1 (what the automatically deployed docs follow) and
 Q-72-2 (production from a commit not on `main`; whether the approval
 stays).
+- **D-73-1 — The website and the docs: automatic from `main`, and
+  publishable from any branch.** They deploy on a push to `main` that
+  touches them, staging and production both; they can also be published
+  from any branch, to production or to staging alone; nothing waits for an
+  approval. This answers Q-72-1 and Q-72-2. The commands for the second
+  part are the website's own task; the approval is removed now (D-73-2).
+  *User, 2026-12-27.*
+- **D-73-2 — No review before a site deployment.** The `production-sites`
+  environment's required reviewers are removed; its branch policy stays.
+  Done 2026-12-27 with `PUT repos/…/environments/production-sites`
+  (`reviewers: []`): the environment's rules are `branch_policy` only, as
+  the three others'.
+- **D-73-3 — A product declares its version in one place and bumps it with
+  one script.** Which place is the product's choice (the recommendation
+  for the Apple products is the Xcode project). This answers Q-72-3.
+  *User, 2026-12-27.*
+- **D-73-4 — The specifications are reviewed.** The user read the three
+  release specifications on 2026-12-27 and asked for no change. *User,
+  2026-12-27.*
 
 ## Execution plan: one release pattern for every product (RBC-111 to RBC-119)
 
@@ -1393,3 +1416,15 @@ facts are in the supporting details above); the tool's `container`
 environment (Q-70-3, stage 11 of the first plan); the `production-sites`
 approval of this stage's pages; the user's review of the specifications,
 which they said may bring changes.
+
+## Post-completion follow-up
+
+- **2026-12-27, the user's answers after reading the specifications**
+  (D-73-1 to D-73-4). The specifications stand as reviewed. The site and
+  the docs deploy from `main` automatically and may be published from any
+  branch, to production or to staging alone; the `production-sites`
+  approval is removed. A product declares its version in one place and
+  bumps it with one script. `REL-036` states the decided rule; the
+  commands that publish the site from another branch are the website's
+  task. Still open: Q-70-3 (the tool's `container` environment), now that
+  the user asked what it is.

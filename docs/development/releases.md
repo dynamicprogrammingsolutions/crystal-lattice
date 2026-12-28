@@ -56,10 +56,11 @@ documentation's references to it.
   `crystal-lattice-cli-v<version>` or `crystal-lattice-manage-v<version>`,
   or `publish` starting the release workflow for a tag that exists. No
   release waits for an approval.
-- **The website and the docs deploy on a push** that touches them
-  (`.github/workflows/deploy-static-sites.yml`): staging at once, production
-  after its review. What the automatically deployed docs follow is a
-  decision of its own, not made yet.
+- **The website and the docs deploy on a push to `main`** that touches
+  them (`.github/workflows/deploy-static-sites.yml`): staging and
+  production, with no review. Publishing them from another branch, or to
+  staging alone, is the website's next step (`REL-036` of the release
+  specification).
 - **A release updates the website by itself**: its workflow writes the
   website's release metadata from what the domains serve and, when it
   changed, commits it and starts the website's deployment.

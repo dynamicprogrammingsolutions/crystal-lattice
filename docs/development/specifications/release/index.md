@@ -173,8 +173,10 @@ build number, so both numbers are declared by the commit.
 ### The website
 
 A product's release ends with the website naming the released version, by
-the release itself (`REL-035`). The documentation site follows a rule of its
-own, decided separately (`REL-036`).
+the release itself (`REL-035`). The site and the documentation deploy
+automatically from the main branch, and can be published from any branch,
+to production or to staging alone; no deployment waits for an approval
+(`REL-036`, decided 2026-12-27).
 
 ## Platform facts
 
