@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 // The website names what the download domain serves: its build fetches the
-// two release documents before Astro runs, and nothing is committed for a
+// three release documents before Astro runs, and nothing is committed for a
 // release. The committed files are the fallback for a domain that does not
 // answer (a developer's machine without a network); a strict build fails
 // instead of showing an old release.
@@ -16,12 +16,16 @@ const script = new URL("../scripts/fetch-releases.mjs", import.meta.url);
 const committed = {
   cli: 'product: "Crystal Lattice CLI"\nversion: "0.0.1-committed"\ntag: "t"\nfiles: []\n',
   manage: 'product: "Crystal Lattice Manage"\nversion: "0.0.1-committed"\ntag: "t"\nfiles: []\n',
+  desktop:
+    'product: "Crystal Lattice Desktop"\nversion: "0.0.1-committed"\nbuildNumber: 1\nminimumMacos: "14.0"\narchitectures:\n  - "arm64"\ndmg:\n  filename: "a.dmg"\n  url: "https://x/a.dmg"\n  sha256: "0"\n',
 };
 const served = {
   "/crystal-lattice-cli/website-release.yaml":
     'product: "Crystal Lattice CLI"\nversion: "9.8.7"\ntag: "crystal-lattice-cli-v9.8.7"\nfiles:\n  - target: "linux-amd64"\n    form: "archive"\n    kind: "archive"\n    name: "a.tar.gz"\n    url: "https://download.example/crystal-lattice-cli/a.tar.gz"\n    bytes: 1\n    sha256: "abc"\n',
   "/crystal-lattice-manage/website-release.yaml":
     'product: "Crystal Lattice Manage"\nversion: "9.8.7"\ntag: "crystal-lattice-manage-v9.8.7"\nfiles: []\n',
+  "/crystal-lattice-desktop/website-release.yaml":
+    'product: "Crystal Lattice Desktop"\nversion: "9.8.7"\nbuildNumber: 7\nminimumMacos: "14.0"\narchitectures:\n  - "arm64"\n  - "x86_64"\ndmg:\n  filename: "Crystal-Lattice-Desktop-v9.8.7-universal.dmg"\n  url: "https://download.example/crystal-lattice-desktop/Crystal-Lattice-Desktop-v9.8.7-universal.dmg"\n  sha256: "b"\n',
 };
 
 function domain(answers) {
@@ -82,6 +86,34 @@ test("the build takes the release documents from the domain", async () => {
       readFileSync(path.join(root, "src/content/releases/manage.yaml"), "utf8"),
       served["/crystal-lattice-manage/website-release.yaml"],
     );
+    assert.equal(
+      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      served["/crystal-lattice-desktop/website-release.yaml"],
+    );
+  } finally {
+    server.close();
+  }
+});
+
+test("the desktop document has its own shape, and another is refused", async () => {
+  const server = await domain({
+    ...served,
+    "/crystal-lattice-desktop/website-release.yaml":
+      served["/crystal-lattice-cli/website-release.yaml"],
+  });
+  try {
+    const root = site();
+    const result = await fetchReleases(
+      root,
+      `http://127.0.0.1:${server.address().port}`,
+      "--strict",
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not a release document of the expected shape/);
+    assert.equal(
+      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      committed.desktop,
+    );
   } finally {
     server.close();
   }
@@ -89,8 +121,7 @@ test("the build takes the release documents from the domain", async () => {
 
 test("a strict build fails on a document the domain lacks and keeps the file", async () => {
   const onlyTheTool = {
-    "/crystal-lattice-cli/website-release.yaml":
-      served["/crystal-lattice-cli/website-release.yaml"],
+    [Object.keys(served)[0]]: Object.values(served)[0],
   };
   const server = await domain(onlyTheTool);
   try {
@@ -108,6 +139,10 @@ test("a strict build fails on a document the domain lacks and keeps the file", a
       "the file that was not replaced is left as it was"
     );
     assert.equal(
+      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      committed.desktop,
+    );
+    assert.equal(
       readFileSync(path.join(root, "src/content/releases/cli.yaml"), "utf8"),
       served["/crystal-lattice-cli/website-release.yaml"],
     );
@@ -118,9 +153,8 @@ test("a strict build fails on a document the domain lacks and keeps the file", a
 
 test("a document of another shape is refused", async () => {
   const server = await domain({
+    ...served,
     "/crystal-lattice-cli/website-release.yaml": "product: 1\n",
-    "/crystal-lattice-manage/website-release.yaml":
-      served["/crystal-lattice-manage/website-release.yaml"],
   });
   try {
     const root = site();
@@ -130,7 +164,7 @@ test("a document of another shape is refused", async () => {
       "--strict",
     );
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /not a product release document/);
+    assert.match(result.stderr, /not a release document of the expected shape/);
     assert.equal(
       readFileSync(path.join(root, "src/content/releases/cli.yaml"), "utf8"),
       committed.cli,

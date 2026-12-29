@@ -1458,3 +1458,29 @@ def test_the_website_s_release_document_is_published_to_the_domain(
         server.shutdown()
     assert again.returncode == 0, again.stderr
     assert again.stdout.strip().splitlines()[-1] == "same"
+
+
+def test_the_desktop_workflow_takes_its_version_from_the_lane_and_publishes_the_website_s_document() -> (
+    None
+):
+    """The desktop release workflow named 0.9.0 four times (the staged
+    files' names, the publication, the smoke), so the version the lane
+    declared once was repeated — and wrong from the day the desktop app took
+    the other products' number. It reads the lane's version and the verified
+    candidate's now, publishes the website's document with the download, and
+    starts the website's deployment when it changed (2026-12-29)."""
+
+    workflow = (ROOT / ".github" / "workflows" / "desktop-release.yml").read_text()
+    assert "0.9.0" not in workflow
+    assert (
+        "DEFAULT_MARKETING_VERSION" in workflow
+    )  # the one place, read where the candidate is staged
+    assert "release-candidate/release-metadata.json" in workflow
+    assert workflow.count("${{ steps.candidate.outputs.version }}") == 2
+    publish = workflow[workflow.index("\n  publish:\n") :]
+    job = publish[: publish.index("\n  ", publish.index("steps:"))]
+    assert "actions: write" in job
+    assert "if: steps.publish.outputs.website_changed == 'true'" in workflow
+    assert "gh workflow run deploy-static-sites.yml --ref main" in workflow
+    # The verdict is read from the publisher's own line.
+    assert "s/^The website's desktop document: //p" in workflow

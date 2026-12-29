@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Writes the two documents the website's release pages are built from,
+// Writes the three documents the website's release pages are built from,
 // fetching them from the download domain, so that the website names what the
 // domain serves and nothing has to be committed for it.
 //
@@ -10,9 +10,10 @@
 // CRYSTAL_LATTICE_RELEASES_BASE_URL names the domain; the default is the
 // production download domain, which the staging site shows too (a rehearsal
 // names the testing domain). The documents are
-// <base>/crystal-lattice-cli/website-release.yaml and
-// <base>/crystal-lattice-manage/website-release.yaml, written by the
-// releases (deploy/aws-cli-downloads/publish-website-release.sh).
+// <base>/crystal-lattice-cli/website-release.yaml,
+// <base>/crystal-lattice-manage/website-release.yaml and
+// <base>/crystal-lattice-desktop/website-release.yaml, each written by its
+// product's release.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -21,6 +22,7 @@ import { load } from "js-yaml";
 const DOCUMENTS = {
   cli: "crystal-lattice-cli",
   manage: "crystal-lattice-manage",
+  desktop: "crystal-lattice-desktop",
 };
 
 const strict = process.argv.includes("--strict");
@@ -64,10 +66,32 @@ async function fetchDocument(product, prefix) {
     throw new Error(`${url}: HTTP ${response.status}`);
   }
   const text = await response.text();
-  if (!isProductRelease(load(text))) {
-    throw new Error(`${url}: not a product release document`);
+  const document = load(text);
+  const accepted =
+    product === "desktop" ? isDesktopRelease(document) : isProductRelease(document);
+  if (!accepted) {
+    throw new Error(`${url}: not a release document of the expected shape`);
   }
   return { url, text };
+}
+
+/** The shape `src/content/loadDesktopRelease.ts` reads. */
+function isDesktopRelease(value) {
+  if (!value || typeof value !== "object") return false;
+  const release = value;
+  return (
+    typeof release.product === "string" &&
+    typeof release.version === "string" &&
+    Number.isInteger(release.buildNumber) &&
+    typeof release.minimumMacos === "string" &&
+    Array.isArray(release.architectures) &&
+    release.architectures.length > 0 &&
+    release.architectures.every((item) => typeof item === "string") &&
+    !!release.dmg &&
+    typeof release.dmg.filename === "string" &&
+    typeof release.dmg.url === "string" &&
+    typeof release.dmg.sha256 === "string"
+  );
 }
 
 let failed = false;
