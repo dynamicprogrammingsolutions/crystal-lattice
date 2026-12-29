@@ -50,6 +50,7 @@ this file states a different order, that statement is history and this section p
 5. **`100`**: the inventory's verification, which fixes the order of what
    follows.
 6. **`110` to `160`**, then **`200` to `230`**.
+7. **Before the task closes: the website names the web application** (F10).
 
 **A later follow-up, on the user's word (2026-12-26): `045`**, the two levels
 of a bridge sign-in and every connection type in every shell. It is not in
@@ -96,6 +97,10 @@ and never edited in its own worktree.
   platform-specific requirements, with completion state. Platform specifics
   are a clearly separated layer inside it (separate sections, or separate
   pages when they grow large) that can be split out later.
+- [ ] **F10** — Before this task is finished, the website names the web
+  application: a visitor of the landing site can reach the published app
+  from it. (Added on the user's word on 2026-12-29: left out of the
+  delivery, and done before the task closes.)
 
 ### Non-functional requirements
 
@@ -298,6 +303,16 @@ and never edited in its own worktree.
   first-run worktrees are watched for modifications that bear on this task,
   which are integrated, possibly by a merge, with the user's confirmation.
   Applying anything to AWS still waits for the user's go on the exact change.
+
+- **2026-12-29 — The public CI stays fast:** it does not run every test. It
+  is to gain, and nothing more: the UI package's unit tests (8 seconds
+  here) and its type check (6); the web app's unit tests (2), its type
+  check (3), and its production build (under 1); the Electron and the VS
+  Code type checks (3 each); and a check that no source sits under a name
+  the repository ignores, which would have caught the defect of 2026-12-29.
+  It does not gain the end-to-end suites, the bridge's suites with their
+  toolchain, or more of Python than the unit tests it runs. The additions
+  are made with `050`'s shared verification, not before.
 
 ## Supporting details
 
@@ -537,6 +552,7 @@ transport has no abort); the attempt is abandoned, and its answer is ignored.
 | F7 | 050 |
 | F8 | 010 creates version 1 of the portable specification; 020, 030, and 040 each add portable behavior |
 | F9 | 010 creates the web UI specification; 020, 030, 040, and 050 each record their application, platform requirements, and state in it |
+| F10 | Done before the task closes; the owning subtask is named when it is taken up |
 | N1, N2, N4 | 010 |
 
 Portable requirements added on 2026-12-15: FUI-031, FUI-032, and FUI-040 to
