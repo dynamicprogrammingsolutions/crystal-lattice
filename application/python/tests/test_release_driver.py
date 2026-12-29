@@ -915,6 +915,10 @@ def test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder(
     assert built["record"]["archive"]["sha256"] == hashlib.sha256(content).hexdigest()
 
     calls = [json.loads(line)[-1] for line in log.read_text().splitlines()]
+    # Two sessions only asked whether the machine answers: before anything is
+    # prepared, and before the archive is fetched.
+    assert calls.count("exit 0") == 2
+    calls = [call for call in calls if call != "exit 0"]
     assert calls[0].startswith(f'if exist "{workspace}" rmdir /s /q')
     assert calls[1].startswith(f'if not exist "{workspace}" mkdir')
     assert [call for call in calls if call.startswith("tar -xf - -C ")] == [
@@ -1190,6 +1194,7 @@ def test_a_session_that_fails_itself_is_tried_again_and_a_failure_is_explained(
         system="windows",
         workspace=r"C:\crystal-lattice-build",
     )
+    answers = iter([0])  # the machine answers
     monkeypatch.setattr(
         release_cli,
         "on_machine",
@@ -1204,6 +1209,68 @@ def test_a_session_that_fails_itself_is_tried_again_and_a_failure_is_explained(
         release_cli.build_on_machine(
             hub.repo, hub.commit, release_base.TARGETS["windows-arm64"], machine
         )
+
+
+def test_a_machine_that_does_not_answer_at_first_is_waited_for(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On 2026-12-29 the lane gave up on the machine after 15 s ("No route to
+    host") while the other lanes were still starting; the machine answered a
+    few minutes later, with nothing wrong on it. The lane waits for it as long
+    as the other lanes take to start, and a machine that stays silent is
+    reported with SSH's words."""
+
+    probes: list[str] = []
+    answers = iter([255, 255, 0])
+    unreachable = "ssh: connect to host 10.0.0.9 port 22: No route to host\n"
+
+    def run(command, **options):
+        probes.append(command[-1])
+        code = next(answers)
+        return subprocess.CompletedProcess(
+            command, code, "", "" if code == 0 else unreachable
+        )
+
+    monkeypatch.setattr(release_cli.subprocess, "run", run)
+    monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
+    machine = release_cli.Machine(
+        user="builder",
+        host="vm.example",
+        system="windows",
+        workspace=r"C:\crystal-lattice-build",
+    )
+    release_cli.wait_for_machine(["ssh"], machine)
+    assert probes == ["exit 0"] * 3
+
+    probes.clear()
+    answers = iter([255] * 30)
+    with pytest.raises(
+        release_base.ReleaseError,
+        match=re.escape(
+            "builder@vm.example did not answer for 120 s: "
+            "ssh: connect to host 10.0.0.9 port 22: No route to host"
+        ),
+    ):
+        release_cli.wait_for_machine(["ssh"], machine)
+    assert len(probes) == 13  # two minutes, in steps of ten seconds
+
+    # The lane waits before it prepares anything.
+    prepared: list[str] = []
+
+    def on_machine(ssh, command, **options):
+        prepared.append(command)
+        return subprocess.CompletedProcess((), 0, "", "")
+
+    def silent(ssh, machine, **options):
+        raise release_base.ReleaseError("silent")
+
+    monkeypatch.setattr(release_cli, "on_machine", on_machine)
+    monkeypatch.setattr(release_cli, "wait_for_machine", silent)
+    with pytest.raises(release_base.ReleaseError, match="silent"):
+        release_cli.build_on_machine(
+            hub.repo, hub.commit, release_base.TARGETS["windows-arm64"], machine
+        )
+    assert prepared == []
 
 
 def test_a_tree_that_does_not_arrive_says_why(hub: Hub) -> None:

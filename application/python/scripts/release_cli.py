@@ -1898,6 +1898,29 @@ def on_machine(
     return run
 
 
+def wait_for_machine(ssh: list[str], machine: Machine, *, seconds: int = 120) -> None:
+    """Wait until the machine answers a session, for up to *seconds*.
+
+    A machine can be unreachable for a short while with nothing wrong on it
+    (2026-12-29: "No route to host" when a build started, answered a few
+    minutes later, no event on either side). The other lanes take minutes to
+    start, so the lane waits instead of failing; a machine that stays silent
+    is reported with SSH's last words."""
+
+    attempts = seconds // 10 + 1
+    probe: subprocess.CompletedProcess = subprocess.CompletedProcess((), 1)
+    for attempt in range(1, attempts + 1):
+        probe = subprocess.run([*ssh, "exit 0"], capture_output=True, text=True)
+        if probe.returncode == 0:
+            return
+        if attempt < attempts:
+            time.sleep(10)
+    raise ReleaseError(
+        f"{machine.name} did not answer for {seconds} s: "
+        + (said(probe.stderr) or f"exit {probe.returncode}")
+    )
+
+
 def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
     """The commit's tree to a machine's ``workspace`` (see ``stream_tree``)."""
 
@@ -2034,6 +2057,10 @@ def build_on_machine(
         )
         return {"machine": machine.name, "workspace": workspace}
     say = print
+    # A machine that is momentarily unreachable gets the time the other lanes
+    # take: on 2026-12-29 the lane gave up after 15 s ("No route to host"),
+    # and the machine answered a few minutes later with nothing wrong on it.
+    wait_for_machine(ssh, machine)
     say(f"== preparing {workspace} on {machine.name}")
     # cmd.exe reads an `if` with the rest of its line as its body: one call each.
     # Each is looked at: a session that did not make it leaves no workspace,
@@ -2079,6 +2106,9 @@ def build_on_machine(
             f"the build of {target.name} on {machine.name} ended with exit code "
             f"{built.returncode}; nothing was fetched"
         )
+    # The build took minutes: the machine may have gone away since, and the
+    # archive it made must not be lost to a moment of that.
+    wait_for_machine(ssh, machine)
     say("== fetching the archive and its record")
     streamed = subprocess.Popen(
         [*ssh, f'tar -C "{results}" -cf - {commit[:12]}/{target.name}'],
