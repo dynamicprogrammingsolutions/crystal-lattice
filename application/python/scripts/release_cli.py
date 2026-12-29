@@ -800,13 +800,20 @@ def missing_of(report: dict[str, Any]) -> list[str]:
     ]
 
 
-def current_version_at(base_url: str) -> str | None:
-    """The version the domain's `latest.txt` names, or nothing."""
+def current_version_at(base_url: str, *, attempts: int = 3) -> str | None:
+    """The version the domain's `latest.txt` names, or nothing when it could
+    not be read, or names none. The text is asked for up to *attempts* times,
+    five seconds apart: the release's own workflow reads it seconds after it
+    was written and the distribution invalidated, and one read failed there
+    (2026-12-29, run 52633018945; the step said nothing of a failed read)."""
 
-    shown = fetch_text(f"{base_url}/crystal-lattice-cli/latest.txt")
-    if not shown or not shown.strip():
-        return None
-    return shown.strip().removeprefix(f"{TAG_PREFIX}")
+    for attempt in range(1, attempts + 1):
+        shown = fetch_text(f"{base_url}/crystal-lattice-cli/latest.txt")
+        if shown and shown.strip():
+            return shown.strip().removeprefix(f"{TAG_PREFIX}")
+        if attempt < attempts:
+            time.sleep(5)
+    return None
 
 
 def machine_answers(machine: Machine) -> str | None:
@@ -1794,7 +1801,10 @@ def site(args: argparse.Namespace) -> dict[str, Any]:
     base = download_base_url(args).rstrip("/")
     version = current_version_at(base)
     if not version:
-        raise ReleaseError(f"the download domain at {base} names no current version")
+        raise ReleaseError(
+            f"the download domain at {base} names no current version "
+            "(its latest.txt could not be read, or is empty): publish the version again"
+        )
     tag_commit = commit_of_tag(repo, tag_of(version))
     if tag_commit is None:
         raise ReleaseError(f"{repo} has no tag {tag_of(version)}")

@@ -205,11 +205,38 @@ def test_a_domain_that_names_no_current_version_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(release_cli, "fetch_text", lambda url: "")
+    monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
 
     code, _, err = site(tmp_path)
 
     assert code == 1
-    assert "names no current version" in err
+    assert "names no current version" in err and "could not be read" in err
+
+
+def test_a_current_version_that_is_not_read_at_once_is_asked_for_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The release's own workflow reads `latest.txt` seconds after it was
+    written (2026-12-29, run 52633018945): one read failed, and the step
+    said the domain named no version. A read that fails is tried again."""
+
+    reads: list[str | None] = []
+    answers = iter([None, "", "crystal-lattice-cli-v0.2.7-2\n"])
+
+    def fetch(url: str) -> str | None:
+        reads.append(url)
+        return next(answers)
+
+    monkeypatch.setattr(release_cli, "fetch_text", fetch)
+    monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
+    served(monkeypatch, "0.2.7-2", records_of("0.2.7-2"))
+    monkeypatch.setattr(release_cli, "fetch_text", fetch)
+
+    code, result, err = site(tmp_path)
+
+    assert code == 0, err
+    assert result["written"]["cli"]["version"] == "0.2.7-2"
+    assert len(reads) == 3 and reads[0].endswith("/crystal-lattice-cli/latest.txt")
 
 
 def test_the_written_document_has_the_shape_of_the_committed_one() -> None:
