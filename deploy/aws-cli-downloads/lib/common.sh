@@ -200,6 +200,25 @@ crystal-lattice-python-runtime-v${version}-windows-arm64.zip
 EOF
 }
 
+# The Windows installers of a version (setup.exe: the archive and
+# install.ps1 as one program), built with its archives on the Windows hosts
+# that built them, from 0.2.8.
+installer_names_for_version() {
+  local version="$1"
+  cat <<EOF
+crystal-lattice-cli-v${version}-windows-arm64-setup.exe
+crystal-lattice-cli-v${version}-windows-x64-setup.exe
+EOF
+}
+
+# What the publication of a version puts on the domain: the archives and
+# the installers. `latest.txt` names the archives only, so making a version
+# current again reads the archives only.
+release_names_for_version() {
+  archive_names_for_version "$1"
+  installer_names_for_version "$1"
+}
+
 content_type_for_path() {
   case "$1" in
     *.dmg) printf '%s\n' "application/x-apple-diskimage" ;;

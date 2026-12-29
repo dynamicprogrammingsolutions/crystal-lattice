@@ -1,6 +1,9 @@
 # The tools of a Windows machine that builds, which have no file of their
 # own. Read by `scripts/setup-windows-build-vm.ps1`: Python runs `build.py`
-# there, and LLVM is clang, which a compiled dependency looks for. Rust and
-# Node.js are named in `src-tauri/rust-toolchain.toml` and `.node-version`.
+# there, LLVM is clang, which a compiled dependency looks for, and NSIS
+# compiles the Windows installers (the tool's own, and the application's
+# through its bundler). Rust and Node.js are named in
+# `src-tauri/rust-toolchain.toml` and `.node-version`.
 python=3.12.10
 llvm=23.1.7
+nsis=3.11

@@ -301,24 +301,11 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
             }
         ],
     }
-    documents = {
-        f"{base}/latest.json": index,
-        f"{tool_base}/crystal-lattice-cli-v0.2.5-windows-installers.json": {
-            "files": [
-                {
-                    "target": target,
-                    "name": f"crystal-lattice-cli-v0.2.5-{target}-setup.exe",
-                    "url": f"{tool_base}/crystal-lattice-cli-v0.2.5-{target}-setup.exe",
-                    "bytes": 8_000_000,
-                    "sha256": "b" * 64,
-                }
-                for target in ("windows-amd64", "windows-arm64")
-            ]
-        },
-    }
+    # The tool's installers are the tool's release's own from 0.2.8: they
+    # come from the store's records, and no index of them is asked of the
+    # domain (a document of the tool's own is all `fetch_json` answers).
+    documents = {f"{base}/latest.json": index}
     monkeypatch.setattr(manage, "fetch_json", lambda url: documents[url])
-    # The installers' index is fetched through `fetch_json`, which the line
-    # above replaces; nothing here reaches a domain.
     monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
     monkeypatch.setattr(manage, "base_url", lambda profile, environ: base)
     monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
@@ -332,7 +319,23 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
                         "name": f"runtime-{target}.tar.gz",
                         "sha256": "c" * 64,
                         "bytes": 1,
-                    }
+                    },
+                    **(
+                        {
+                            "installer": {
+                                "name": f"crystal-lattice-cli-v0.2.5-windows-{system}-setup.exe",
+                                "sha256": "b" * 64,
+                                "bytes": 8_000_000,
+                            }
+                        }
+                        if (
+                            system := {
+                                "windows-amd64": "x64",
+                                "windows-arm64": "arm64",
+                            }.get(target)
+                        )
+                        else {}
+                    ),
                 }
                 for target in manage.ARCHIVE_TARGETS
             }
@@ -350,6 +353,19 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
         "files": 1,
     }
     assert written["cli"]["files"] == 8
+    cli_document = yaml.safe_load((output / "cli.yaml").read_text())
+    installers = [file for file in cli_document["files"] if file["form"] == "installer"]
+    assert [(file["target"], file["name"]) for file in installers] == [
+        (
+            "windows-amd64",
+            "crystal-lattice-cli-v0.2.5-windows-x64-setup.exe",
+        ),
+        (
+            "windows-arm64",
+            "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe",
+        ),
+    ]
+    assert all(file["url"] == f"{tool_base}/{file['name']}" for file in installers)
     manage_document = yaml.safe_load((output / "manage.yaml").read_text())
     assert manage_document["product"] == "Crystal Lattice Manage"
     assert manage_document["cliVersion"] == "0.2.5"
@@ -362,11 +378,24 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
     ] * 2
     assert tool_document["files"][6]["url"].startswith(tool_base)
 
-    # The tool's release may come before the application's, which publishes
-    # the tool's Windows installers: the tool's first release by its tag
-    # (0.2.6, run 52340134813) failed here on the missing index. The
-    # document then lists the archives alone.
-    monkeypatch.setattr(manage, "fetch_json_when_there", lambda url: None)
+    # A commit built before the installers were the tool's own (0.2.7's
+    # records name none): the document lists the archives alone.
+    monkeypatch.setattr(
+        manage.driver,
+        "store_report",
+        lambda commit, bucket: {
+            "targets": {
+                target: {
+                    "archive": {
+                        "name": f"runtime-{target}.tar.gz",
+                        "sha256": "c" * 64,
+                        "bytes": 1,
+                    }
+                }
+                for target in manage.ARCHIVE_TARGETS
+            }
+        },
+    )
     code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
     assert code == 0, err
     result = json.loads(out.strip().splitlines()[-1])
@@ -1010,25 +1039,6 @@ def test_current_is_the_publishers_own_switch(app: ManageHub) -> None:
     assert app.uploads() == []
 
 
-def test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import urllib.error
-
-    def refusing(url: str) -> Any:
-        raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
-
-    monkeypatch.setattr(manage, "fetch_json", refusing)
-    assert manage.fetch_json_when_there("https://download.example/none.json") is None
-
-    def broken(url: str) -> Any:
-        raise urllib.error.HTTPError(url, 500, "Server Error", None, None)
-
-    monkeypatch.setattr(manage, "fetch_json", broken)
-    with pytest.raises(urllib.error.HTTPError):
-        manage.fetch_json_when_there("https://download.example/none.json")
-
-
 def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
     app: ManageHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1051,7 +1061,6 @@ def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
     # The domain is not asked: the tool's document comes from the store's
     # records and two answers given here.
     monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
-    monkeypatch.setattr(manage, "fetch_json_when_there", lambda url: None)
     monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
     monkeypatch.setattr(
         manage.driver,

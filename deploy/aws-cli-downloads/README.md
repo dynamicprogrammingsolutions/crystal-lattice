@@ -5,10 +5,12 @@ private S3 bucket, CloudFront Origin Access Control, ACM, and Route 53. The
 same bucket, distribution, certificate, and domain also serve Crystal Lattice
 Desktop from the separate `crystal-lattice-desktop` prefix; desktop-specific
 publishing lives under `deploy/aws-desktop-downloads/`. Crystal Lattice
-Manage, the management application, and the Windows installers of the CLI
-from `crystal-lattice-manage/` and the CLI's own prefix; their publishing
-lives under `deploy/aws-manage-downloads/` (2026-12-23: the stack needs one
-update for the new prefix and its outputs).
+Manage, the management application, from `crystal-lattice-manage/`; its
+publishing lives under `deploy/aws-manage-downloads/` (2026-12-23: the stack
+needs one update for the new prefix and its outputs). The CLI's Windows
+`setup.exe` installers are published with the CLI's own archives (from 0.2.8;
+until 0.2.5's they were published by hand through the management
+application's publisher).
 
 It is intentionally separate from the binary build itself. Official release
 archives are built by the GitHub Actions matrix in
@@ -265,8 +267,12 @@ ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh \
   --version 0.2.7
 ```
 
-This validates all six expected archives, uploads both generated installers,
-writes `latest.txt`, uploads the archives, and invalidates CloudFront.
+This validates all six expected archives and the two Windows installers
+(`crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`, built with
+the archives on the Windows hosts), uploads both generated one-line
+installers, writes `latest.txt`, uploads the archives and the installers,
+and invalidates CloudFront. `--current-only` reads the archives only:
+`latest.txt` names no installer.
 
 ## Build Store
 
@@ -307,13 +313,16 @@ A build is of a commit, and a release builds nothing.
   starts it for the commit, or it is started by hand. Nothing builds on a
   push. It tests the commit, builds the targets that the release preset
   gives to GitHub and that are not in the build store yet, and stores each
-  archive with its record.
+  archive with its record (a Windows target's `setup.exe` beside it, from
+  0.2.8).
 - `release-crystal-lattice-cli.yml` runs on a version tag, and by hand for a
-  tag that already exists. It requires the tagged commit's six archives and
-  test record in the store, checks every digest and that the tag's version is
-  the one the commit declares, creates the GitHub Release with the six
-  archives, publishes the archives and both installers to the download domain
-  through `publish-assets.sh`, and verifies the public downloads.
+  tag that already exists. It requires the tagged commit's six archives,
+  two Windows installers and test record in the store, checks every digest
+  and that the tag's version is the one the commit declares, creates the
+  GitHub Release with the six archives and the two installers, publishes
+  them and both one-line installers to the download domain through
+  `publish-assets.sh`, and verifies the public downloads (the smoke with
+  `--installers` expects the `setup.exe` files too).
 
 The procedure, the release presets (`release-presets/`), and the command that
 drives a build and a release from a machine (`release_cli.py run`,

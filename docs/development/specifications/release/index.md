@@ -55,7 +55,7 @@ Specified elsewhere and referenced, not repeated:
 - [Distribution and first run](../distribution-and-first-run/index.md): the
   forms a product ships in, where it is installed, signing, the first run
 - [CLI distribution](../../../../application/python/docs/development/specifications/cli-distribution/index.md):
-  the tool's archives, installers and scenarios
+  the tool's archives, its Windows installers, and scenarios
 - [Management application](../../../../desktop/crystal-lattice-manage/docs/development/specifications/management-application/index.md):
   the application itself
 - The publishers' pages: `deploy/aws-cli-downloads/README.md` and

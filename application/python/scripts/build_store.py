@@ -119,6 +119,8 @@ class Built:
     target: str
     archive: Path
     record: dict[str, Any]
+    #: A Windows target's `setup.exe`, when the record names one.
+    installer: Path | None = None
 
     @property
     def sha256(self) -> str:
@@ -152,7 +154,21 @@ def built_in(folder: Path, commit: str, target: str) -> Built:
             f"(sha256 {digest[:12]}..., the record says "
             f"{str(record['archive']['sha256'])[:12]}...)"
         )
-    return Built(target=target, archive=archive, record=record)
+    installer = None
+    named = record.get("installer")
+    if named:
+        installer = folder / str(named["name"])
+        if not installer.is_file():
+            raise ReleaseError(
+                f"the installer the record describes is missing: {installer}"
+            )
+        digest = sha256_of(installer)
+        if digest != named["sha256"]:
+            raise ReleaseError(
+                f"{installer.name} is not the installer its record describes "
+                f"(sha256 {digest[:12]}..., the record says {str(named['sha256'])[:12]}...)"
+            )
+    return Built(target=target, archive=archive, record=record, installer=installer)
 
 
 def built(repo: Path, commit: str, target: str) -> Built:
@@ -213,7 +229,8 @@ def put(
     dry_run: bool = False,
     log=None,
 ) -> dict[str, Any]:
-    """Store what counts as built for ``commit``. An archive that is
+    """Store what counts as built for ``commit``: each target's archive,
+    its installer when it has one, and its record. An archive that is
     already there with the same digest is left alone; one that is there
     with another digest is refused unless ``replace`` is given."""
 
@@ -224,7 +241,11 @@ def put(
         earlier = None if dry_run else stored_record(bucket, commit, target)
         if earlier is not None:
             earlier_digest = str(earlier.get("archive", {}).get("sha256"))
-            if earlier_digest == item.sha256:
+            earlier_installer = str((earlier.get("installer") or {}).get("sha256"))
+            same_installer = (item.installer is None) or (
+                earlier_installer == str(item.record.get("installer", {}).get("sha256"))
+            )
+            if earlier_digest == item.sha256 and same_installer:
                 log(f"{target}: already stored, this digest")
                 stored[target] = item.sha256
                 continue
@@ -246,6 +267,15 @@ def put(
                 path=item.archive,
                 content_type="application/octet-stream",
             )
+            if item.installer is not None:
+                upload(
+                    bucket,
+                    commit,
+                    target,
+                    item.installer.name,
+                    path=item.installer,
+                    content_type="application/vnd.microsoft.portable-executable",
+                )
             upload(
                 bucket,
                 commit,
@@ -254,7 +284,10 @@ def put(
                 path=item.archive.parent / RECORD_NAME,
                 content_type="application/json",
             )
-            log(f"{target}: stored {item.archive.name} ({item.sha256[:12]}...)")
+            made = item.archive.name + (
+                f" and {item.installer.name}" if item.installer is not None else ""
+            )
+            log(f"{target}: stored {made} ({item.sha256[:12]}...)")
         stored[target] = item.sha256
     return {"commit": commit, "bucket": bucket, "stored": stored}
 
@@ -357,8 +390,9 @@ def status(
     commit: str, *, bucket: str, targets: Sequence[str] = tuple(TARGETS)
 ) -> dict[str, Any]:
     """What the store holds for ``commit``: each target's archive and
-    digest, or that it is missing; whether the workflow's tests are
-    recorded; and whether the commit is complete for a release."""
+    digest (and its installer, for a Windows target), or that it is
+    missing; whether the workflow's tests are recorded; and whether the
+    commit is complete for a release."""
 
     listing = aws(
         "s3api",
@@ -388,13 +422,31 @@ def status(
             report["complete"] = False
             continue
         archive_key = key(commit, target, str(record["archive"]["name"]))
+        installer = record.get("installer")
+        installer_key = (
+            key(commit, target, str(installer["name"])) if installer else None
+        )
+        if archive_key not in present:
+            state = "record only"
+        elif installer_key is not None and installer_key not in present:
+            state = "archive only"
+        elif (
+            installer is None
+            and target in TARGETS
+            and TARGETS[target].platform == "windows"
+        ):
+            # Built before the installers were the tool's own (0.2.8).
+            state = "stored without its installer"
+        else:
+            state = "stored"
         report["targets"][target] = {
-            "state": "stored" if archive_key in present else "record only",
+            "state": state,
             "archive": record["archive"],
+            **({"installer": installer} if installer else {}),
             "builder": record.get("builder"),
             "version": record.get("version"),
         }
-        if archive_key not in present:
+        if state != "stored":
             report["complete"] = False
     report["tests"] = tests_of(bucket, commit)
     if report["tests"] is None or report["tests"].get("result") != "passed":

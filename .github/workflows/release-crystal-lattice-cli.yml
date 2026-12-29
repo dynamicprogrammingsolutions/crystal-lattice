@@ -120,12 +120,14 @@ jobs:
           : "${CLI_DOWNLOADS_BASE_URL:?CLI_DOWNLOADS_BASE_URL repository variable is required}"
           version="${RELEASE_TAG#crystal-lattice-cli-v}"
           ready=0
+          # Every release from 0.2.8 carries its Windows installers too.
+          installers=(--installers)
           for attempt in $(seq 1 20); do
             echo "Checking CDN publication (attempt ${attempt}/20)"
             if bash deploy/aws-cli-downloads/smoke.sh \
               --base-url "$CLI_DOWNLOADS_BASE_URL" \
               --version "$version" \
-              --skip-install; then
+              --skip-install "${installers[@]}"; then
               ready=1
               break
             fi
@@ -137,7 +139,8 @@ jobs:
           fi
           bash deploy/aws-cli-downloads/smoke.sh \
             --base-url "$CLI_DOWNLOADS_BASE_URL" \
-            --version "$version"
+            --version "$version" \
+            "${installers[@]}"
 
       - name: Publish the website's release documents
         # The website names the released versions from two documents. The

@@ -29,9 +29,8 @@ Forms
 -----
 `app` is the application alone. `app-with-cli` is the application with one
 released command-line archive as a resource, which the first run installs
-without a download. `cli` is the command-line tool alone: an installer that
-wraps the released archive on Windows; on macOS and Linux nothing is built,
-because the script installers install the released archive as before.
+without a download. (The command-line tool's own Windows installer was a
+third form here, `cli`, until 0.2.7; the tool's release makes it from 0.2.8.)
 
 The command-line archive that an `app-with-cli` build pins is the current
 release for the target, downloaded from where the application downloads it on
@@ -160,7 +159,7 @@ TARGETS = {
         ),
     )
 }
-FORMS = ("app", "cli", "app-with-cli")
+FORMS = ("app", "app-with-cli")
 
 PE_MACHINES = {0xAA64: "aarch64", 0x8664: "x86_64", 0x14C: "x86"}
 ELF_MACHINES = {183: "aarch64", 62: "x86_64"}
@@ -655,17 +654,6 @@ def build(args: argparse.Namespace) -> int:
     version = args.version or package_version()
     say(f"== {PRODUCT} {version}: {target.name}, {args.form}")
 
-    if args.form == "cli":
-        if target.host != "win32":
-            say(
-                "Nothing to build: the command-line tool alone is installed by the script installers, from the released archive."
-            )
-            say(
-                f"    {DOWNLOAD_BASE_URL}/{archive_name(released_version(), target.archives[0])}"
-            )
-            return 0
-        return build_cli_installer(target, args, version)
-
     if target.host != here:
         return build_elsewhere(target, args, version)
 
@@ -802,15 +790,13 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 
 #: What a build needs from outside the package: the workspace's manifest and
 #: lock file (npm reads them), the shared helpers of the repository's scripts
-#: (reaching a machine, reaching a container), and the tool's script
-#: installer, which the tool's installer of the `cli` form wraps.
+#: (reaching a machine, reaching a container).
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
     Path("scripts/build_machine.py"),
     Path("scripts/build_container.py"),
     Path("scripts/code_signing.py"),
-    Path("application/python/scripts/install.ps1"),
 )
 
 
@@ -1032,86 +1018,6 @@ def build_elsewhere(target: Target, args: argparse.Namespace, version: str) -> i
             f"(or CRYSTAL_LATTICE_{system.upper()}_BUILD_HOST and _USER); {setup} installs its tools"
         )
     return build_on_machine(target, args, version, machine)
-
-
-def find_makensis() -> str:
-    """The NSIS compiler: on the PATH, or where the bundler keeps its copy."""
-    candidates = [
-        shutil.which("makensis"),
-        os.path.expandvars(r"%LOCALAPPDATA%\tauri\NSIS\makensis.exe"),
-        str(Path.home() / "Library" / "Caches" / "tauri" / "NSIS" / "makensis"),
-    ]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return candidate
-    raise BuildError(
-        "makensis (NSIS) is not installed: `brew install makensis` on macOS, "
-        "`choco install nsis` on Windows, `apt install nsis` on Linux"
-    )
-
-
-def build_cli_installer(
-    target: Target, args: argparse.Namespace, version: str | None
-) -> int:
-    """The installer of the command-line tool alone: the released archive and
-    the script installer in one Windows installer. Its version is the tool's."""
-    pinned = pin_archives(target, args.cli_archive, args.cli_version)
-    archive = staging(target) / pinned[0]["file"]
-    cli_version = pinned[0]["version"]
-    arch = target.archives[0].removeprefix("windows-")
-    out = RELEASES / cli_version / target.name / "cli"
-    out.mkdir(parents=True, exist_ok=True)
-    installer = out / f"Crystal Lattice CLI_{cli_version}_{arch}-setup.exe"
-    say(f"== Crystal Lattice CLI {cli_version}: the installer alone, {target.name}")
-    # Options with a dash (on macOS a slash is a path), and the defines
-    # before the script, as makensis reads them.
-    defines = {
-        "VERSION": cli_version,
-        "ARCH": arch,
-        "ARCHIVE": str(archive),
-        "ARCHIVE_NAME": archive.name,
-        "STEM": archive.name.removesuffix(".zip"),
-        # The installed directory's name: the archive's without the package's
-        # prefix, as the installer script names it.
-        "FOLDER": archive.name.removesuffix(".zip")[len(ARCHIVE_PACKAGE) + 1 :],
-        "ICON": str(PACKAGE / "src-tauri" / "icons" / "icon.ico"),
-        "INSTALL_PS1": str(
-            REPOSITORY / "application" / "python" / "scripts" / "install.ps1"
-        ),
-        "UNINSTALL_PS1": str(PACKAGE / "scripts" / "uninstall-cli.ps1"),
-        "RUNNER_PS1": str(PACKAGE / "scripts" / "run-script-with-log.ps1"),
-        "OUTPUT": str(installer),
-    }
-    run(
-        [
-            find_makensis(),
-            "-V2",
-            *(f"-D{name}={value}" for name, value in defines.items()),
-            str(PACKAGE / "scripts" / "cli-installer.nsi"),
-        ],
-        cwd=PACKAGE,
-    )
-    del version
-    manifest = {
-        "product": "Crystal Lattice CLI",
-        "version": cli_version,
-        "target": target.name,
-        "form": "cli",
-        "builtAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "builtOn": platform.platform(),
-        "artifacts": [
-            {
-                "file": installer.name,
-                "kind": "installer",
-                "bytes": installer.stat().st_size,
-                "sha256": sha256(installer),
-            }
-        ],
-        "cliArchives": pinned,
-    }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    say(f"== done: {installer} ({installer.stat().st_size / 1_048_576:.1f} MB)")
-    return 0
 
 
 # ---------------------------------------------------------------------------

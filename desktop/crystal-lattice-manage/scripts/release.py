@@ -1585,22 +1585,6 @@ def fetch_json(url: str) -> Any:
         return json.load(response)
 
 
-def fetch_json_when_there(url: str) -> Any:
-    """The JSON document the domain serves at ``url``, or None when it holds
-    nothing there: a private bucket behind the domain answers a missing key
-    with "forbidden". Any other failure is the failure it is."""
-
-    import urllib.error
-    import urllib.request
-
-    try:
-        return fetch_json(url)
-    except urllib.error.HTTPError as error:
-        if error.code in (403, 404):
-            return None
-        raise
-
-
 def fetch_text(url: str) -> str:
     import urllib.request
 
@@ -1751,42 +1735,30 @@ def application_document_from_records(commit: str, url: str) -> dict[str, Any]:
 
 def tool_document(version: str, url: str, records: dict[str, Any]) -> dict[str, Any]:
     """The website's document for the tool: the current version's archives
-    (their digests from the store's records of the released commit) and its
-    Windows installers (the domain's index of them)."""
+    and its Windows installers, their digests from the store's records of
+    the released commit. (The installers were published by the application's
+    release until 0.2.8, under a separate index; the tool's own release
+    carries them from 0.2.8.)"""
 
     files = []
-    for target in ARCHIVE_TARGETS:
-        archive = records["targets"][target]["archive"]
-        files.append(
-            {
-                "target": target,
-                "form": "archive",
-                "kind": "archive",
-                "name": archive["name"],
-                "url": f"{url}/{archive['name']}",
-                "bytes": archive.get("bytes") or 0,
-                "sha256": archive["sha256"],
-            }
-        )
-    # The tool's Windows installers are published by the application's
-    # release (only a Windows machine builds them). Until that release has
-    # come, the document lists the archives alone; the application's release
-    # then writes this document again, with the installers.
-    installers = fetch_json_when_there(
-        f"{url}/crystal-lattice-cli-v{version}-windows-installers.json"
-    )
-    for file in (installers or {}).get("files", []):
-        files.append(
-            {
-                "target": file["target"],
-                "form": "installer",
-                "kind": "installer",
-                "name": file["name"],
-                "url": file["url"],
-                "bytes": file["bytes"],
-                "sha256": file["sha256"],
-            }
-        )
+    # The archives first, as the document always listed them; then the
+    # installers, from the records that name them.
+    for form in ("archive", "installer"):
+        for target in ARCHIVE_TARGETS:
+            item = records["targets"][target].get(form)
+            if item is None:
+                continue
+            files.append(
+                {
+                    "target": target,
+                    "form": form,
+                    "kind": form,
+                    "name": item["name"],
+                    "url": f"{url}/{item['name']}",
+                    "bytes": item.get("bytes") or 0,
+                    "sha256": item["sha256"],
+                }
+            )
     return {
         "product": "Crystal Lattice CLI",
         "version": version,

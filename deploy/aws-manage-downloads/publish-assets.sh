@@ -23,7 +23,6 @@ source "$REPO_ROOT/deploy/aws-cli-downloads/lib/common.sh"
 
 RELEASE_DIR=""
 VERSION=""
-KIND="manage"
 SOURCE_COMMIT=""
 ALLOW_UNSIGNED=0
 DRY_RUN=0
@@ -37,8 +36,8 @@ CURRENT_ONLY=0
 
 usage() {
   cat <<'USAGE'
-Publish a verified release of Crystal Lattice Manage, or the Windows
-installers of the command-line tool, to the shared download domain.
+Publish a verified release of Crystal Lattice Manage to the shared
+download domain.
 
 Usage:
   ALLOW_AWS_DEPLOY=1 deploy/aws-manage-downloads/publish-assets.sh [options]
@@ -46,9 +45,6 @@ Usage:
 Options:
   --release-dir DIR           build/release/<version>, as build.py left it.
   --version VERSION           The version, for example 0.2.5.
-  --kind manage|cli           manage: the application's forms app and
-                              app-with-cli. cli: the tool's Windows installers
-                              (the form cli). Default: manage.
   --source-commit SHA         The commit the release was built from; written
                               into the metadata.
   --profile test|prod         Names the stack whose bucket, distribution and
@@ -75,7 +71,6 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --release-dir) RELEASE_DIR="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
-    --kind) KIND="$2"; shift 2 ;;
     --source-commit) SOURCE_COMMIT="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --bucket) BUCKET="$2"; shift 2 ;;
@@ -100,10 +95,6 @@ if [ "$KEEP_CURRENT" -eq 1 ] && [ "$CURRENT_ONLY" -eq 1 ]; then
   exit 2
 fi
 [ -n "$VERSION" ] || { echo "--version is required" >&2; exit 2; }
-case "$KIND" in
-  manage|cli) ;;
-  *) echo "--kind is manage or cli, not $KIND" >&2; exit 2 ;;
-esac
 if [ "$DRY_RUN" -eq 0 ]; then
   require_aws_deploy_enabled
 fi
@@ -129,25 +120,13 @@ if [ -z "$DISTRIBUTION_ID" ]; then
   [ -n "$DISTRIBUTION_ID" ] || { echo "The stack $STACK_NAME names no distribution; give --distribution-id." >&2; exit 1; }
 fi
 if [ -z "$PREFIX" ]; then
-  if [ "$KIND" = "manage" ]; then
-    PREFIX="$(stack_value ManageDownloadsPrefix "$MANAGE_DOWNLOAD_PREFIX")"
-  else
-    PREFIX="$(stack_value DownloadsPrefix "$DOWNLOAD_PREFIX")"
-  fi
+  PREFIX="$(stack_value ManageDownloadsPrefix "$MANAGE_DOWNLOAD_PREFIX")"
 fi
 if [ -z "$BASE_URL" ]; then
-  if [ "$KIND" = "manage" ]; then
-    BASE_URL="$(stack_value ManageDownloadsBaseUrl "https://$DOWNLOAD_DOMAIN/$PREFIX")"
-  else
-    BASE_URL="$(stack_value DownloadsBaseUrl "https://$DOWNLOAD_DOMAIN/$PREFIX")"
-  fi
+  BASE_URL="$(stack_value ManageDownloadsBaseUrl "https://$DOWNLOAD_DOMAIN/$PREFIX")"
 fi
 if [ -z "$REQUIRE_TARGETS" ]; then
-  if [ "$KIND" = "manage" ]; then
-    REQUIRE_TARGETS="macos,windows-arm64,windows-amd64,linux-arm64,linux-amd64"
-  else
-    REQUIRE_TARGETS="windows-arm64,windows-amd64"
-  fi
+  REQUIRE_TARGETS="macos,windows-arm64,windows-amd64,linux-arm64,linux-amd64"
 fi
 
 staging="$(mktemp -d)"
@@ -157,7 +136,6 @@ plan="$staging/plan.json"
 planner_options=(
   --release-dir "$RELEASE_DIR"
   --version "$VERSION"
-  --kind "$KIND"
   --staging "$staging/publish"
   --base-url "$BASE_URL"
   --require-targets "$REQUIRE_TARGETS"
@@ -209,7 +187,6 @@ invalidate() {
 if [ "$CURRENT_ONLY" -eq 1 ]; then
   # "Current" is a switch of its own: the published metadata of the version
   # becomes latest.json, and latest.txt names the tag. Nothing else moves.
-  [ "$KIND" = manage ] || { echo "--current-only is for --kind manage" >&2; exit 2; }
   metadata="crystal-lattice-manage-v${VERSION}-metadata.json"
   if [ "$DRY_RUN" -eq 0 ]; then
     aws --region "$REGION" s3api head-object --bucket "$BUCKET" \
@@ -240,11 +217,7 @@ log_step "Verifying the release against its manifests"
 # The time of the version's first publication stays with the version: a
 # repeated publication writes the metadata it wrote before, byte for byte.
 metadata_name() {
-  if [ "$KIND" = manage ]; then
-    printf 'crystal-lattice-manage-v%s-metadata.json\n' "$VERSION"
-  else
-    printf 'crystal-lattice-cli-v%s-windows-installers.json\n' "$VERSION"
-  fi
+  printf 'crystal-lattice-manage-v%s-metadata.json\n' "$VERSION"
 }
 published_at=()
 if [ "$DRY_RUN" -eq 0 ]; then
@@ -339,15 +312,15 @@ echo
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run: nothing was sent. The files would be at $BASE_URL/"
 else
-  echo "Published ${KIND} ${VERSION}:"
-  if [ "$KIND" = manage ] && [ "$KEEP_CURRENT" -eq 0 ]; then
+  echo "Published Crystal Lattice Manage ${VERSION}:"
+  if [ "$KEEP_CURRENT" -eq 0 ]; then
     echo "  index:  $BASE_URL/latest.json"
-  elif [ "$KEEP_CURRENT" -eq 1 ]; then
+  else
     echo "  latest.json was not moved: make $VERSION current with"
-    echo "    publish-assets.sh --kind manage --current-only --version $VERSION"
+    echo "    publish-assets.sh --current-only --version $VERSION"
   fi
   plan_entries files | cut -f1 | while read -r name; do
     echo "  $BASE_URL/$name"
   done
-  echo "Check it from outside with deploy/aws-manage-downloads/smoke.sh --profile $PROFILE --version $VERSION --kind $KIND"
+  echo "Check it from outside with deploy/aws-manage-downloads/smoke.sh --profile $PROFILE --version $VERSION"
 fi

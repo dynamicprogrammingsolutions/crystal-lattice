@@ -1,10 +1,12 @@
 ; The installer of the command-line tool alone, for Windows.
 ;
-; `scripts/build.py build --target windows-<arch> --form cli` compiles this
-; with makensis and passes the defines. The installer carries the released
-; archive and the script installer (`application/python/scripts/install.ps1`)
-; and runs that script on the archive: one code path installs the tool,
-; whether a user downloads a script or runs this installer.
+; The tool's build compiles this with makensis on the Windows host that
+; built the archive (`application/python/scripts/windows_installer.py`, by
+; `release_cli.py build --target windows-<arch>`) and passes the defines.
+; The installer carries the archive and the script installer
+; (`application/python/scripts/install.ps1`) and runs that script on the
+; archive: one code path installs the tool, whether a user downloads a
+; script or runs this installer.
 ;
 ; Per user, without questions: the script decides the command directory, as
 ; it does when it is downloaded.

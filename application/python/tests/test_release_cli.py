@@ -23,6 +23,7 @@ SCRIPTS_DIR = ROOT / "application" / "python" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import release_base  # type: ignore[import-not-found]  # noqa: E402
 import release_cli  # type: ignore[import-not-found]  # noqa: E402
 
 import code_signing  # type: ignore[import-not-found]  # noqa: E402  # the repository's scripts, on the path after release_cli
@@ -573,3 +574,97 @@ def test_the_runtime_interpreter_is_found_where_each_kind_keeps_it(
     assert release_cli.runtime_python(standalone) == standalone / "python.exe"
     with pytest.raises(release_cli.ReleaseError, match="has no interpreter"):
         release_cli.runtime_python(tmp_path / "nothing")
+
+
+def test_a_windows_target_s_build_makes_its_installer_beside_the_archive(
+    repo: Path,
+    boundaries: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Both the one-line PowerShell installer and the setup.exe are offered,
+    and both made when the tool is released: the build of a Windows target
+    compiles the installer from the archive it just made, on the host that
+    made it, and the record names it (the user, 2026-12-29). A target of
+    another system gets none."""
+
+    asked: list[dict[str, Any]] = []
+
+    def build_installer(
+        archive: Path, *, target: Any, source: Path, output: Path, log: Any
+    ) -> Path:
+        installer = output / release_cli.installer_name("9.9.9", target)
+        installer.write_bytes(b"setup.exe of " + archive.read_bytes())
+        # The scratch checkout is gone by the time the build returns: what
+        # it held is noted now.
+        asked.append(
+            {
+                "archive": archive,
+                "target": target.name,
+                "source": source.name,
+                "packer_there": (source / PACKER).is_file(),
+                "output": output,
+            }
+        )
+        log("made")
+        return installer
+
+    monkeypatch.setattr(release_cli, "build_installer", build_installer)
+    monkeypatch.setenv("CRYSTAL_RELEASE_WORKTREES", str(tmp_path / "worktrees"))
+    monkeypatch.setenv("SCENARIO_LOG", str(tmp_path / "scenarios.log"))
+    monkeypatch.setenv("INTERPRETER_LOG", str(tmp_path / "interpreters.log"))
+    for name in list(os.environ):
+        if name.startswith("CRYSTAL_LATTICE_") and "_BUILD_" in name:
+            monkeypatch.delenv(name, raising=False)
+
+    assert build(repo, "windows-amd64") == 0
+    (call,) = asked
+    folder = (
+        release_base.release_dir(repo, git(repo, "rev-parse", "HEAD")) / "windows-amd64"
+    )
+    assert call["output"] == folder
+    assert call["archive"].parent == folder
+    assert (
+        call["archive"].read_bytes().startswith(b"archive of: the packer of the commit")
+    )
+    assert call["source"].startswith("release-src-") and call["packer_there"] is True
+    record = json.loads((folder / "record.json").read_text())
+    installer = folder / "crystal-lattice-cli-v9.9.9-windows-x64-setup.exe"
+    assert record["installer"] == {
+        "name": installer.name,
+        "sha256": hashlib.sha256(installer.read_bytes()).hexdigest(),
+        "bytes": installer.stat().st_size,
+    }
+    assert record["archive"]["name"].endswith("windows-amd64.zip")
+
+    asked.clear()
+    assert build(repo, "darwin-arm64") == 0
+    assert asked == []
+    record = json.loads(
+        (
+            release_base.release_dir(repo, git(repo, "rev-parse", "HEAD"))
+            / "darwin-arm64"
+            / "record.json"
+        ).read_text()
+    )
+    assert "installer" not in record
+
+
+def test_a_build_that_fails_to_make_the_installer_writes_no_record(
+    repo: Path,
+    boundaries: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def build_installer(archive: Path, **given: Any) -> Path:
+        raise release_base.ReleaseError("makensis did not make the Windows installer")
+
+    monkeypatch.setattr(release_cli, "build_installer", build_installer)
+    monkeypatch.setenv("CRYSTAL_RELEASE_WORKTREES", str(tmp_path / "worktrees"))
+    monkeypatch.setenv("SCENARIO_LOG", str(tmp_path / "scenarios.log"))
+    monkeypatch.setenv("INTERPRETER_LOG", str(tmp_path / "interpreters.log"))
+    assert build(repo, "windows-arm64") == 1
+    folder = (
+        release_base.release_dir(repo, git(repo, "rev-parse", "HEAD")) / "windows-arm64"
+    )
+    assert not (folder / "record.json").exists()

@@ -1192,7 +1192,7 @@ publishing configuration together.
 
 ### GitHub Release Workflow
 
-GitHub Releases are the canonical record of a version: its six archives.
+GitHub Releases are the canonical record of a version: its six archives and its two Windows `setup.exe` installers.
 The public Bash and PowerShell installers consume copies published to the
 CloudFront-backed download domain.
 
@@ -1205,7 +1205,7 @@ Two workflows, both driven by one command (`scripts/release_cli.py`):
 
 A build is of a commit. The build workflow stores each target's archive
 under the commit, with the record written after its scenarios passed. The
-release workflow builds nothing: it takes the tagged commit's six archives
+release workflow builds nothing: it takes the tagged commit's six archives and two Windows installers
 from the store, verifies them against their records, uploads them to the
 GitHub Release, publishes the installers and the archives to the domain,
 verifies the public files, and publishes the website's release documents to

@@ -499,7 +499,7 @@ def test_release_refuses_when_an_archive_declares_another_version_than_the_commi
     assert hub.gh_calls() == []
 
 
-def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
+def test_a_publish_dry_run_takes_the_archives_and_the_installers_from_the_store_and_prints_the_rest(
     hub: Hub,
 ) -> None:
     hub.store_everything()
@@ -513,7 +513,7 @@ def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
     result = last_json(out)
     assets = Path(result["assets"])
     assert sorted(path.name for path in assets.iterdir()) == (
-        release_cli.expected_archives("0.2.5")
+        release_cli.expected_assets("0.2.5")
     )
     assert all(path.read_bytes() for path in assets.iterdir())
     commands = result["github"]["commands"]
@@ -534,7 +534,7 @@ def test_a_publish_dry_run_takes_the_six_from_the_store_and_prints_the_rest(
     assert upload[-3:] == ["--repo", SLUG, "--clobber"]
     assert sorted(
         Path(path).name for path in upload[3:-3]
-    ) == release_cli.expected_archives("0.2.5")
+    ) == release_cli.expected_assets("0.2.5")
     assert [command[:2] for command in commands].count(["release", "upload"]) == 1
     assert [
         "release",
@@ -643,7 +643,7 @@ def test_the_github_release_is_created_filled_checked_and_published(
 ) -> None:
     assets = tmp_path / "assets"
     assets.mkdir()
-    expected = release_cli.expected_archives("0.2.5")
+    expected = release_cli.expected_assets("0.2.5")
     for name in expected:
         (assets / name).write_bytes(b"archive")
 
@@ -663,7 +663,7 @@ def test_the_github_release_is_created_filled_checked_and_published(
     (assets / expected[0]).unlink()
     with pytest.raises(release_base.ReleaseError) as short:
         release_cli.release_on_github(TAG, assets, SLUG, draft=False, dry_run=False)
-    assert "not the six of the tag" in str(short.value)
+    assert "not the six archives and the two installers of the tag" in str(short.value)
 
 
 def test_the_publisher_is_given_the_domains_variables_or_reads_the_profile(

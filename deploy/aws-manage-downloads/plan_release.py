@@ -8,15 +8,12 @@ the system it runs on can, its signature; it gives the files the names they
 are published under; and it writes the digests, the metadata and the indexes
 into a staging directory. It prints what will be published as JSON.
 
-Two kinds of release are published from such a directory:
-
-``manage``
-  The management application: the forms ``app`` and ``app-with-cli`` of
-  every target, under ``crystal-lattice-manage-v<version>-<system>[-with-cli]``.
-
-``cli``
-  The installers of the command-line tool for Windows (the form ``cli``),
-  under ``crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe``.
+One kind of release is published from such a directory, ``manage``: the
+management application, the forms ``app`` and ``app-with-cli`` of every
+target, under ``crystal-lattice-manage-v<version>-<system>[-with-cli]``.
+(The Windows installers of the command-line tool were published from here
+too until 0.2.7, as a form ``cli`` of the Windows targets; the tool's own
+release makes and publishes them from 0.2.8.)
 
 Nothing here talks to AWS. A signed release is the rule; ``--allow-unsigned``
 publishes one that is not, and says so in the metadata.
@@ -43,13 +40,6 @@ PRODUCTS = {
         "title": "Crystal Lattice Manage",
         "metadata": "crystal-lattice-manage-v{version}-metadata.json",
         "tag": "crystal-lattice-manage-v{version}",
-    },
-    "cli": {
-        "product": "crystal-lattice-cli",
-        "forms": ("cli",),
-        "title": "Crystal Lattice CLI",
-        "metadata": "crystal-lattice-cli-v{version}-windows-installers.json",
-        "tag": "crystal-lattice-cli-v{version}",
     },
 }
 
@@ -157,10 +147,6 @@ def published_name(
     suffix = SUFFIXES.get(kind)
     if suffix is None:
         raise Problem(f"A {kind} file is not published")
-    if kind_of_release == "cli" and not target.startswith("windows-"):
-        raise Problem(
-            f"The tool's installer is published for Windows only, not {target}"
-        )
     variant = "-with-cli" if form == "app-with-cli" else ""
     return f"{product['product']}-v{version}-{system}{variant}{suffix}"
 
@@ -207,13 +193,12 @@ def plan(
             form: read_manifest(release_dir, target, form, version)
             for form in product["forms"]
         }
-        if kind_of_release == "manage":
-            present = [form for form, manifest in manifests.items() if manifest]
-            if sorted(present) != sorted(product["forms"]):
-                raise Problem(
-                    f"{target} has the form {', '.join(present)} only: the application "
-                    "is published with and without the tool together"
-                )
+        present = [form for form, manifest in manifests.items() if manifest]
+        if sorted(present) != sorted(product["forms"]):
+            raise Problem(
+                f"{target} has the form {', '.join(present)} only: the application "
+                "is published with and without the tool together"
+            )
         for form, manifest in manifests.items():
             if not manifest:
                 continue
@@ -357,18 +342,17 @@ def write_staging(
         "indexes": [],
         "unsigned": about["unsigned"],
     }
-    if kind_of_release == "manage":
-        index = dict(metadata, files=public)
-        (staging / "latest.json").write_text(
-            json.dumps(index, indent=2) + "\n", encoding="utf-8"
-        )
-        (staging / "latest.txt").write_text(
-            f"{product['tag'].format(version=version)}\n", encoding="utf-8"
-        )
-        plan_document["indexes"] = [
-            {"name": "latest.txt", "source": str(staging / "latest.txt")},
-            {"name": "latest.json", "source": str(staging / "latest.json")},
-        ]
+    index = dict(metadata, files=public)
+    (staging / "latest.json").write_text(
+        json.dumps(index, indent=2) + "\n", encoding="utf-8"
+    )
+    (staging / "latest.txt").write_text(
+        f"{product['tag'].format(version=version)}\n", encoding="utf-8"
+    )
+    plan_document["indexes"] = [
+        {"name": "latest.txt", "source": str(staging / "latest.txt")},
+        {"name": "latest.json", "source": str(staging / "latest.json")},
+    ]
     return plan_document
 
 
@@ -376,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--release-dir", type=Path, required=True)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--kind", choices=sorted(PRODUCTS), required=True)
+    parser.add_argument("--kind", choices=["manage"], default="manage")
     parser.add_argument("--staging", type=Path, required=True)
     parser.add_argument("--source-commit", default=None)
     parser.add_argument(

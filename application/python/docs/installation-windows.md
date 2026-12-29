@@ -2,7 +2,10 @@
 
 Use the native PowerShell installer on Windows x64 or ARM64. It does not
 require Git Bash, WSL, Python, administrator rights, or a PowerShell profile
-edit.
+edit. A `setup.exe` installer is offered beside it on the download page (one
+per architecture, built with the release): for a double-click install with
+an entry among the installed programs and an uninstaller. Both carry the
+same archive and the same installer script.
 
 ## Install from PowerShell
 

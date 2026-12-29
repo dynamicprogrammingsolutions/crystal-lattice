@@ -11,7 +11,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=deploy/aws-cli-downloads/lib/common.sh
 source "$REPO_ROOT/deploy/aws-cli-downloads/lib/common.sh"
 
-KIND="manage"
 VERSION=""
 BASE_URL=""
 METADATA=""
@@ -29,8 +28,6 @@ Options:
   --base-url URL         The published prefix, for example
                          https://download.crystallattice.dev/crystal-lattice-manage
   --profile test|prod    Names the base URL instead of --base-url.
-  --kind manage|cli      manage reads latest.json (default); cli reads
-                         crystal-lattice-cli-v<version>-windows-installers.json.
   --version VERSION      The version the index must name.
   --metadata NAME        Read this file instead of the index.
   --quick                Sizes only; skip downloading the files.
@@ -42,7 +39,6 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --base-url) BASE_URL="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
-    --kind) KIND="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --metadata) METADATA="$2"; shift 2 ;;
     --quick) QUICK=1; shift ;;
@@ -53,21 +49,11 @@ done
 
 apply_profile_defaults
 if [ -z "$BASE_URL" ]; then
-  if [ "$KIND" = "manage" ]; then
-    BASE_URL="${MANAGE_DOWNLOADS_BASE_URL:-https://$DOWNLOAD_DOMAIN/$MANAGE_DOWNLOAD_PREFIX}"
-  else
-    BASE_URL="${DOWNLOADS_BASE_URL:-https://$DOWNLOAD_DOMAIN/$DOWNLOAD_PREFIX}"
-  fi
+  BASE_URL="${MANAGE_DOWNLOADS_BASE_URL:-https://$DOWNLOAD_DOMAIN/$MANAGE_DOWNLOAD_PREFIX}"
 fi
 BASE_URL="${BASE_URL%/}"
 
 [ -n "$METADATA" ] || METADATA="latest.json"
-if [ "$KIND" = "cli" ]; then
-  [ -n "$METADATA" ] && [ "$METADATA" != "latest.json" ] || {
-    [ -n "$VERSION" ] || { echo "--version is required for the tool's installers" >&2; exit 2; }
-    METADATA="crystal-lattice-cli-v${VERSION}-windows-installers.json"
-  }
-fi
 
 log_set_step_total 3
 log_step "Reading $METADATA"
@@ -90,7 +76,7 @@ check() {
 }
 
 log_step "Checking what the index says"
-VERSION="$VERSION" KIND="$KIND" python3 - "$document" <<'PY'
+VERSION="$VERSION" python3 - "$document" <<'PY'
 import json, os, sys
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 version = os.environ["VERSION"]

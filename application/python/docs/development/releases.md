@@ -81,8 +81,9 @@ happen.
 complete and the tag is free or names this commit.
 
 **4. `npm run cli:release:publish`** — pushes `crystal-lattice-cli-v<version>`
-and follows the release workflow: the six archives are taken from the store
-and verified, the GitHub Release is created with them, the archives, the two
+and follows the release workflow: the six archives and the two Windows
+installers are taken from the store and verified, the GitHub Release is
+created with them, the archives, the `setup.exe` installers, the two
 one-line installers and `latest.txt` are published, the public downloads are
 checked from outside, and the website's release documents are published to
 the download domain, which the website's build reads. When they changed,
@@ -92,6 +93,29 @@ the run started.
 
 **5. `npm run cli:release:verify`** — the public smoke against the download
 domain, any time.
+
+## The Windows installers
+
+Both Windows ways to install are offered, and both are made when the tool is
+released: the one-line PowerShell installer (`install.ps1`, published by the
+release workflow) and a `setup.exe` per Windows target,
+`crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`, for a
+double-click install with an entry among the installed programs and an
+uninstaller. The build of each Windows target compiles the `setup.exe` right
+after its archive, on the host that made the archive (GitHub's runner for
+`windows-amd64`, the machine for `windows-arm64`), with NSIS
+(`makensis`): the archive and `install.ps1` as one program, so one code path
+installs the tool either way. The installer is named in the target's record,
+stored with the archive, verified by its digest, published with the archives
+on the domain and in the GitHub Release, and listed in the website's tool
+document. A Windows target without its installer is not releaseable (a
+commit built before 0.2.8 names none). A Windows machine that builds the
+tool needs NSIS: `scripts/setup-windows-build-vm.ps1` (in the management
+application's package) installs it, and `windows_installer.py` also finds the
+copy Tauri keeps.
+
+`windows_installer.py <archive.zip> --target <target> --output <folder>`
+compiles one by hand, wherever NSIS runs.
 
 ## "Current"
 

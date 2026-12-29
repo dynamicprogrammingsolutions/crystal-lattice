@@ -75,8 +75,10 @@ the application.
   deployment. Nothing is committed: the rules of the `main` branch want a
   pull request with an approval, which a workflow cannot give itself
   (`Q-74-1`, decided 2026-12-28). Release the tool first: the application
-  carries the tool's released archives, and its release also publishes the
-  tool's Windows installers, which appear on the website when it does.
+  carries the tool's released archives. The tool's release makes both of its
+  Windows installers — the one-line PowerShell installer and the
+  `setup.exe` of each Windows target — beside the archives (decided
+  2026-12-29); nothing of the tool waits for the application's release.
 
 ## What the products share
 

@@ -50,6 +50,7 @@ from build_container import (  # noqa: E402  # after the repository's scripts
     ensure_image,
 )
 from code_signing import SigningError, signing_identity  # noqa: E402
+from windows_installer import build_installer, installer_name  # noqa: E402
 from build_machine import (  # noqa: E402  # after the repository's scripts
     Machine,
     MachineError,
@@ -271,6 +272,7 @@ def make_record(
     archive: Path,
     builder: dict[str, str | None],
     scenarios: list[dict[str, Any]],
+    installer: Path | None = None,
 ) -> dict[str, Any]:
     return {
         "schema": 1,
@@ -282,6 +284,19 @@ def make_record(
             "sha256": sha256_of(archive),
             "bytes": archive.stat().st_size,
         },
+        # A Windows target's `setup.exe`, made from the archive beside it
+        # (from the commits that make it: none before 0.2.8).
+        **(
+            {
+                "installer": {
+                    "name": installer.name,
+                    "sha256": sha256_of(installer),
+                    "bytes": installer.stat().st_size,
+                }
+            }
+            if installer is not None
+            else {}
+        ),
         "builder": builder,
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "scenarios": scenarios,
@@ -300,7 +315,11 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
     # A record of an earlier build must not outlive the archive it described.
     (output / RECORD_NAME).unlink(missing_ok=True)
-    progress = StepLogger(total_steps=4 + len(target.scenarios))
+    progress = StepLogger(
+        total_steps=4
+        + len(target.scenarios)
+        + (1 if target.platform == "windows" else 0)
+    )
     # On a machine the commit's tree is already there; here it is checked
     # out into a scratch worktree.
     source = Path(args.source).resolve() if args.source else checkout(repo, commit)
@@ -344,6 +363,20 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
                 signing_identity=identity,
             )
         archive = locate_archive(output, target)
+        installer = None
+        if target.platform == "windows":
+            # The one-line PowerShell installer and the setup.exe are both
+            # offered, and both made when the tool is released: the setup.exe
+            # is the archive and install.ps1 as one program, compiled here,
+            # on the host that made the archive.
+            progress.step(f"Building the Windows installer of {target.name}")
+            installer = build_installer(
+                archive,
+                target=target,
+                source=source,
+                output=output,
+                log=progress.detail,
+            )
         # The unpacked package stays in the scratch checkout; the scenarios
         # use the archive.
         shutil.rmtree(source / "build" / ARCHIVE_PACKAGE, ignore_errors=True)
@@ -367,11 +400,15 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
             archive=archive,
             builder=builder,
             scenarios=scenarios,
+            installer=installer,
         )
         record_path = output / RECORD_NAME
         record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         progress.detail(f"archive: {archive}")
         progress.detail(f"sha256: {record['archive']['sha256']}")
+        if installer is not None:
+            progress.detail(f"installer: {installer}")
+            progress.detail(f"sha256: {record['installer']['sha256']}")
         progress.detail(f"record: {record_path}")
         return {"archive": str(archive), "record": record}
     finally:
@@ -1362,6 +1399,20 @@ def expected_archives(version: str) -> list[str]:
     )
 
 
+def expected_installers(version: str) -> list[str]:
+    """The Windows installers of a release: one per Windows target."""
+
+    return sorted(
+        installer_name(version, target)
+        for target in TARGETS.values()
+        if target.platform == "windows"
+    )
+
+
+def expected_assets(version: str) -> list[str]:
+    return sorted([*expected_archives(version), *expected_installers(version)])
+
+
 def assets_to_send(
     tag: str, assets: Path, names: list[str], slug: str, *, dry_run: bool
 ) -> list[str]:
@@ -1387,14 +1438,16 @@ def assets_to_send(
 def release_on_github(
     tag: str, assets: Path, slug: str, *, draft: bool, dry_run: bool
 ) -> dict[str, Any]:
-    """The GitHub Release with the six archives, created as a draft, filled,
-    checked, and published unless ``draft``."""
+    """The GitHub Release with the six archives and the two Windows
+    installers, created as a draft, filled, checked, and published unless
+    ``draft``."""
 
-    expected = expected_archives(tag[len(TAG_PREFIX) :])
+    expected = expected_assets(tag[len(TAG_PREFIX) :])
     held = sorted(path.name for path in assets.iterdir() if path.is_file())
     if held != expected:
         raise ReleaseError(
-            f"the archives at hand are {held}, not the six of the tag: {expected}"
+            f"the files at hand are {held}, not the six archives and the two "
+            f"installers of the tag: {expected}"
         )
     commands: list[list[str]] = []
 
@@ -1448,7 +1501,8 @@ def release_on_github(
         )
         if published != expected:
             raise ReleaseError(
-                f"the GitHub Release {tag} holds {published}, not the six archives"
+                f"the GitHub Release {tag} holds {published}, not the six archives "
+                "and the two installers"
             )
     if not draft:
         call("release", "edit", tag, "--repo", slug, "--draft=false", "--latest")
@@ -1502,9 +1556,9 @@ def downloads_command(
 
 
 def publish(args: argparse.Namespace) -> dict[str, Any]:
-    """What the release workflow runs: take the commit's six archives from
-    the store, verify them, give them the GitHub Release, and publish them
-    to the download domain. ``--draft`` stops before the release is
+    """What the release workflow runs: take the commit's six archives and
+    two Windows installers from the store, verify them, give them the
+    GitHub Release, and publish them to the download domain. ``--draft`` stops before the release is
     published and before the domain is touched."""
 
     import build_store
@@ -1542,13 +1596,15 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(
             f"the archives in the store declare {verified['version']}, the tag {version}"
         )
-    # The publisher takes the six archives in one folder.
+    # The GitHub Release and the publisher take the files in one folder.
     assets = destination / "publish"
     shutil.rmtree(assets, ignore_errors=True)
     assets.mkdir(parents=True)
     for target in TARGET_NAMES:
-        archive = build_store.built_in(destination / target, commit, target).archive
-        shutil.copyfile(archive, assets / archive.name)
+        built = build_store.built_in(destination / target, commit, target)
+        shutil.copyfile(built.archive, assets / built.archive.name)
+        if built.installer is not None:
+            shutil.copyfile(built.installer, assets / built.installer.name)
     slug = args.github_repo or github_repo(repo)
     on_github = release_on_github(
         args.tag, assets, slug, draft=args.draft, dry_run=args.dry_run
@@ -1639,6 +1695,7 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
 #: command is today's, whatever commit it builds.
 TOOLING = (
     "scripts/code_signing.py",
+    "application/python/scripts/windows_installer.py",
     "application/python/scripts/release_cli.py",
     "application/python/scripts/release_base.py",
     "application/python/scripts/build_store.py",

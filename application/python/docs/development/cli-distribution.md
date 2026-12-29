@@ -248,7 +248,7 @@ Two workflows replace the one that built on a tag:
   macOS AMD64/ARM64, Windows AMD64/ARM64, each native); then it records that
   the commit's tests passed. It publishes nothing. Nothing builds on a push.
 - `release-crystal-lattice-cli.yml`: a version tag, or a manual run for a tag
-  that already exists, requires the tagged commit's six archives and test
+  that already exists, requires the tagged commit's six archives, its two Windows installers and test
   record in the store, checks every digest and that the tag's version is the
   one the commit declares, creates the GitHub Release, publishes to the
   download domain, verifies the public downloads, and publishes the

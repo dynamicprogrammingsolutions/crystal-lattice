@@ -796,21 +796,21 @@ def test_release_archive_list_contains_all_six_native_targets() -> None:
     ]
 
 
-def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
+def test_publish_assets_dry_run_requires_and_uploads_the_archives_and_installers(
     tmp_path: Path,
 ) -> None:
     assets = tmp_path / "assets"
     assets.mkdir()
-    archive_names = [
-        "crystal-lattice-python-runtime-v9.8.7-darwin-amd64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-darwin-arm64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-linux-amd64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-linux-arm64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-windows-amd64.zip",
-        "crystal-lattice-python-runtime-v9.8.7-windows-arm64.zip",
-    ]
+    archive_names = _archive_names("9.8.7")
     for name in archive_names:
         (assets / name).touch()
+    # Without its installer a version is not published.
+    short = _publish_dry_run(assets, "9.8.7")
+    assert short.returncode == 1, short.stdout
+    assert "Missing release asset" in short.stderr and "setup.exe" in short.stderr
+    for name in _installer_names("9.8.7"):
+        (assets / name).touch()
+    archive_names += _installer_names("9.8.7")
 
     result = subprocess.run(
         [
@@ -847,7 +847,7 @@ def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
 def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -> None:
     assets = tmp_path / "assets"
     assets.mkdir()
-    for name in _archive_names("9.8.7"):
+    for name in [*_archive_names("9.8.7"), *_installer_names("9.8.7")]:
         (assets / name).touch()
 
     result = _publish_dry_run(assets, "9.8.7", "--keep-current")
@@ -857,11 +857,14 @@ def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -
     uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
     assert not any("latest.txt" in line for line in uploads)
     assert "--latest-version" not in result.stdout
-    # The archives and both installers still go out.
+    # The archives, the setup.exe installers and both script installers
+    # still go out.
     assert sum("crystal-lattice-python-runtime" in line for line in uploads) == 6
+    assert sum("-setup.exe " in line for line in uploads) == 2
     assert any("crystal-lattice-cli/install.sh " in line for line in uploads)
     assert any("crystal-lattice-cli/install.ps1 " in line for line in uploads)
-    assert len(uploads) == 8
+    # Six archives, two setup.exe installers, two script installers.
+    assert len(uploads) == 10
 
 
 def test_making_a_published_version_current_uploads_no_archive(tmp_path: Path) -> None:
@@ -885,6 +888,40 @@ def _archive_names(version: str) -> list[str]:
         f"crystal-lattice-python-runtime-v{version}-linux-arm64.tar.gz",
         f"crystal-lattice-python-runtime-v{version}-windows-amd64.zip",
         f"crystal-lattice-python-runtime-v{version}-windows-arm64.zip",
+    ]
+
+
+def _installer_names(version: str) -> list[str]:
+    """The tool's Windows installers, built with its archives from 0.2.8 (as
+    the first ones were named, in 0.2.5: x64 for the amd64 target)."""
+
+    return [
+        f"crystal-lattice-cli-v{version}-windows-arm64-setup.exe",
+        f"crystal-lattice-cli-v{version}-windows-x64-setup.exe",
+    ]
+
+
+def test_the_publication_names_the_archives_and_the_windows_installers() -> None:
+    """Both the one-line PowerShell installer and the setup.exe are offered,
+    and both made when the tool is released (the user, 2026-12-29): the
+    publication puts the six archives and the two installers; `latest.txt`
+    names the archives only."""
+
+    def names(function: str) -> list[str]:
+        result = subprocess.run(
+            ["bash", "-c", f'source "{COMMON_SCRIPT}"; {function} 9.8.7'],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    assert names("installer_names_for_version") == _installer_names("9.8.7")
+    assert names("release_names_for_version") == [
+        *_archive_names("9.8.7"),
+        *_installer_names("9.8.7"),
     ]
 
 
@@ -1256,7 +1293,7 @@ def test_the_publisher_repeats_a_publication_and_refuses_other_bytes(
     store = tmp_path / "store"
     assets = tmp_path / "assets"
     assets.mkdir()
-    names = _archive_names("9.8.7")
+    names = [*_archive_names("9.8.7"), *_installer_names("9.8.7")]
     for index, name in enumerate(names):
         (assets / name).write_bytes(f"archive {index}\n".encode())
     first = f"crystal-lattice-cli/{names[0]}"
