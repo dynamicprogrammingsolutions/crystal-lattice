@@ -878,6 +878,43 @@ The first release through the new path is the tool's 0.2.5.
     inside it. The application inside is not stapled on its own (the lane
     staples the image only): for the desktop app's task.
 
+
+- **2026-12-29, afternoon — build numbers, the target filter, the release
+  environment (RBC-128 to RBC-131).** Agreed with the user in the morning
+  (D-78-1…3), implemented after their go-ahead ("you can proceed"; builds
+  to try the commands, no release). Found on the way: the website's CLI
+  document was still written by **Manage's** `release.py site` (`site`
+  wrote both documents, and the CLI workflow ran the application's script)
+  — the same mis-ownership as the installers were; it is now the tool's own
+  (`release_cli.py site`, RBC-131), and each workflow publishes its own
+  document only. Facts checked first: since the `v0.2.7` tag, zero files of
+  the shipped code changed — so the installers arrive as `0.2.7+2`, the
+  build-number case itself. Where `+` was checked: names, tags, `latest.txt`,
+  the install scripts (the version is a string to them), NSIS (display only),
+  the website's validators; **not yet proven on GitHub** (a release with `+`
+  in its tag name and the download page's GitHub link) — the user's release
+  carries that proof; the fallback (`-`, a post-release in Python's
+  versioning) is one constant (`release_base.BUILD_SEPARATOR`). What a run
+  requires: the Apple key for a form signed here and the machine's address
+  for a target built on it, complained about before anything is built; a
+  dry run and a single `build` stay without (a test builds unsigned); a
+  test never reads the developer's files (`CRYSTAL_LATTICE_CONFIG_DIR` is
+  isolated in `conftest.py`). The Windows machine's **user name** was not
+  recoverable from any file (the earlier values were lost with the first
+  compaction); `windows-build.env` holds the host (from UTM) and leaves the
+  user for the user to fill in. The desktop's `candidate:start` runs through
+  `scripts/with_release_env.py desktop` and requires `MACOS_BUILD_NUMBER`
+  (from `desktop-release.env` or the process). Trial build: the
+  `darwin-arm64` target of `0.2.7+2` (commit `5ade5bbb5`): built from the
+  environment file alone (no `source`/`export`; 64 of 64 code files signed),
+  the archive `crystal-lattice-python-runtime-v0.2.7+2-darwin-arm64.tar.gz`
+  stored, its package metadata `Version: 0.2.7+2` (what `--version` prints);
+  `plan --target darwin-arm64` says the tag `crystal-lattice-cli-v0.2.7+2`
+  is free and the version unpublished. The other five targets are the
+  user's build; `windows-build.env` needs the machine's user name. Suites: application default run 1,213 passed; the focused release
+  suites 222; Manage scripts 40 and publisher offline 39; landing page 56;
+  actionlint and the security check clean.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
@@ -985,6 +1022,21 @@ The first release through the new path is the tool's 0.2.5.
   although the user may review the specifications and ask for changes.
   *User, 2026-12-27.*
 
+- **D-78-1 — The build number is `+N` in the version string.** Standard
+  build metadata in semver and a local version in Python's versioning, so
+  one value in one place, and the program reports it without generated
+  code. If `+` causes trouble in a URL anywhere, it is turned to `-` (a
+  post-release in Python's versioning, which also sorts after the
+  version). *User, 2026-12-29.*
+- **D-78-2 — No `complete` command; a target filter instead.** Completing a
+  published version is the next build of that version. The filter selects
+  targets (not steps); a publication still needs every target of the
+  commit. *User, 2026-12-29.*
+- **D-78-3 — The environment files are named per program**
+  (`cli-release.env`, `manage-release.env`, `desktop-release.env`), with
+  the shared concerns (`apple-release.env`, `windows-build.env`) included
+  by a line; all under `~/.config/crystal-lattice/`. *User, 2026-12-29.*
+
 ## Execution plan
 
 Status: Approved (the user, 2026-12-24)
@@ -1090,6 +1142,33 @@ follows the release workflow, which no longer builds).
 
 ### Task checklist
 
+- [~] **RBC-128 — A build number tells builds of one version apart.** The
+  CLI's version string may carry a build (`0.2.7+2`: the second build of
+  0.2.7; a version without one is its first build). `cli:release:version`
+  bumps the version and drops the build; `cli:release:build-number` bumps
+  the build. The tag, the archive and installer names, `latest.txt`, the
+  program's `--version` and the website's document all carry it; the
+  domain's current-version comparison knows a later build is newer. The
+  separator is `+`, turned to `-` if it causes trouble in a URL anywhere.
+  *User, 2026-12-29 (D-78-1).*
+- [x] **RBC-129 — `--target` selects what a build builds.** `plan` and
+  `run` (the `cli:release:plan` and `cli:release:build` commands) take
+  `--target NAME` (repeatable); every environment builds only those targets
+  of the commit; the store keeps what was built before; publishing still
+  requires every target. *User, 2026-12-29 (D-78-2).*
+- [x] **RBC-130 — The release environment comes from one file per
+  program.** `~/.config/crystal-lattice/cli-release.env`,
+  `manage-release.env` and `desktop-release.env` are loaded by their
+  program's release commands automatically (nothing already set in the
+  process is overridden); the shared `apple-release.env` and
+  `windows-build.env` are included by a line. A command that misses a value
+  it needs complains before doing anything, naming the variable and the
+  file. No `source`/`export` line is needed in the instructions anymore.
+  *User, 2026-12-29 (D-78-3).*
+- [x] **RBC-131 — The website's CLI document is written by the CLI's own
+  tooling**, from the store's records of the released commit, as the
+  Manage and desktop documents are by theirs; it carries the build number.
+  Manage's `site` command writes the Manage document only.
 - [x] 1. The command (2026-12-25): the target table (pins, scenarios,
       runners), `build`, the scratch worktree of a commit, the record; unit
       tests with fakes.
@@ -1992,6 +2071,88 @@ inside its image as Manage's build does. The mobile app's local build and
 upload with the same key (its own task). Windows signing (the Azure
 Artifact Signing account). The website's own commands to publish from any
 branch (REL-036). PBL-105, the user's own check of the installers.
+
+## Execution plan: build numbers, the target filter, the release environment (RBC-128 to RBC-131)
+
+Status: Approved
+
+### Design
+
+- **The version string is the one place.** `application/python/pyproject.toml`
+  keeps `X.Y.Z` or `X.Y.Z+N`. `bump_version.py` parses both; `--bump build`
+  raises `N` (a version without one goes to `+2`), the other bumps drop it.
+  Documentation references carry the version without the build, and the
+  doc sync never touches a string followed by `+` or `-`. `release_base`
+  gains the grammar (`parse_version`, `version_key` with the build as a
+  fourth number, a first build being `1`). Names, tags and `latest.txt`
+  carry the whole string; the NSIS script uses it for display only.
+- **The website's CLI document** moves from Manage's `release.py site`
+  (`tool_document`) into `release_cli.py site`, which writes
+  `landing_page/src/content/releases/cli.yaml` from the released commit's
+  records: `version`, `buildNumber` (omitted for a first build, as the
+  desktop's), `tag`, `unsigned`, archives then installers. The CLI workflow
+  runs that command and publishes `cli.yaml`; Manage's workflow publishes
+  `manage.yaml`. The site's validator accepts an optional `buildNumber`.
+- **The filter**: `plan` and `run` take `--target` (repeatable; `--targets`
+  stays as the comma-separated form). `chosen_targets` accepts both.
+- **The environment**: `scripts/release_environment.py` (beside
+  `code_signing.py`) — `load(program)` sources
+  `~/.config/crystal-lattice/<program>-release.env` through bash
+  (`set -a; source FILE; env -0`) when it exists and merges only names the
+  process lacks; `missing(names)` and `complaint(program, names, why)` build
+  the sentence. Entry points: `release_cli.py main` (`cli`), Manage's
+  `release.py` and `build.py` mains (`manage`), the desktop's release
+  scripts (`desktop`). Each command requires what it needs: `plan`, `run`,
+  `release`, `publish-from-store`, `current` — `AWS_REGION`; `run` with a
+  darwin target here — the three Apple names; with a machine target and no
+  `--machine` — the machine's host and user; Manage likewise per target;
+  the desktop's scripts — what they read (`MACOS_BUILD_NUMBER` where a
+  build starts; `AWS_REGION` where they publish). The machine variables keep
+  their precedence: `--machine` beats the environment.
+- **On this machine** the four files are created outside the repository with
+  the user's values; nothing of them is committed.
+
+### Implementation decisions and open questions
+
+- Q-76-1 (open, the desktop's task): the desktop app adopts `+N` and the
+  commit-declared build in its own task; Manage likewise (Tauri's product
+  version on Windows must be checked there).
+- D-78-4: the "nothing to release" guard in `plan` is not built (not asked).
+
+### Documentation
+
+- `docs/development/releases.md`: the build number, the two bump commands,
+  `--target`, the environment files; `application/python/docs/development/releases.md`
+  and its specification (CLIREL-041 build number, CLIREL-042 filter,
+  CLIREL-043 environment, CLIREL-044 own document); the Windows install
+  page and the application README where the version string is shown;
+  `deploy/aws-cli-downloads/README.md` (names with a build); Manage's
+  release docs for the environment file; `landing_page` content docs
+  (optional `buildNumber`).
+
+### Task checklist
+
+- [x] 60.1 `bump_version.py`: the build, `--bump build`, doc guard, npm script, VS Code task; tests.
+- [x] 60.2 `release_base`: `parse_version`, `version_key` with the build; tests.
+- [x] 60.3 `release_cli.py site` writes the CLI document (with `buildNumber`); Manage's `site` writes its own only; workflows; tests.
+- [x] 60.4 `--target` on `plan` and `run`; tests.
+- [x] 60.5 `scripts/release_environment.py` + loaders and requirements in the CLI, Manage and desktop entry points; tests with an isolated HOME.
+- [x] 60.6 The website validator accepts `buildNumber`; tests.
+- [x] 60.7 Create the environment files on this machine (outside the repository).
+- [x] 60.8 Documentation; a real single-target build of `0.2.7+2` to try the commands; the suites.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-128 | `test_bump_version` (parse, `--bump build`, version bump drops the build, docs untouched for a build bump), `test_release_base` (`version_key` across builds), `test_release_cli` (names, tag, document with `buildNumber`), the workflow test; a real `darwin-arm64` build of `0.2.7+2` named with the build and `--version` reporting it. |
+| RBC-129 | `test_release_driver`: `run --target` plans only that target in every lane; `plan --target`; `--targets` still accepted. |
+| RBC-130 | `test_release_environment` (isolated HOME: loading, sourcing an included file, the process wins, missing names); each entry point's complaint test. |
+| RBC-131 | `test_release_cli` site tests (archives then installers, `buildNumber`, first build without one); `test_release_manage` keeps its own document only; the workflow test. |
+
+### Additional implementation verification
+
+- `pytest application/python/tests -q` (default run), ruff, pyright on the new module; actionlint and the security check; the landing page's tests; a `run --dry-run` and one real `--target darwin-arm64` build of the `+2` commit.
 
 ## Post-completion follow-up
 
