@@ -948,6 +948,21 @@ The first release through the new path is the tool's 0.2.5.
   version is `0.2.7+2`. **Rule for the sync from now on:** a push counts
   only when `git merge-base --is-ancestor <head> origin/<branch>` says so.
 
+- **2026-12-29, night — the user's first build of 0.2.7+2 (run 52611512835).**
+  Two lanes failed. GitHub: `windows-latest` has no NSIS, and the new
+  installer step stopped the build ("makensis is not installed") — the
+  workflow now installs it (`choco install nsis`) before the build step.
+  The machine: "the commit's tree could not be sent" — the tree send
+  replayed by hand arrived in 13 s (125 MB), so the lane's session that was
+  to make the workspace had failed itself (the machine busy while the other
+  lanes built), which nobody saw: the prepare calls captured their output
+  without looking at the exit status. Now a session that fails itself (exit
+  255) is tried up to three times, a prepare that does not make it is the
+  error with the machine's words, and a tree that does not arrive says why.
+  Still missing on the machine: NSIS itself (neither Program Files nor a
+  Tauri copy; no choco there) — its setup script installs it, or the one
+  download it makes; the user's go-ahead asked for.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,

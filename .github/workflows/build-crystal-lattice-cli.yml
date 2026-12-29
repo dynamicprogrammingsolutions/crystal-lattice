@@ -180,6 +180,14 @@ jobs:
             "OPENSSL_STATIC=1"
           ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      # The Windows installer of the target is compiled with NSIS after its
+      # archive (the tool's own since 0.2.8); a GitHub Windows runner has
+      # no NSIS (run 52611512835). The machine's setup script installs it
+      # there.
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        run: choco install nsis --yes --no-progress
+
       - name: Build the archive and run its scenarios
         env:
           # The commit's tree is checked out on a short path (the `runner`

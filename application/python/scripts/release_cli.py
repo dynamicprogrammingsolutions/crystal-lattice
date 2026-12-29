@@ -1852,13 +1852,50 @@ def machine_workspace(machine: Machine, commit: str) -> str:
     return machine.path(f"cli-{commit[:12]}")
 
 
-def on_machine(ssh: list[str], command: str, *, stdin=None, capture=False):
-    return subprocess.run(
-        [*ssh, command],
-        stdin=stdin,
-        capture_output=capture,
-        text=capture,
-    )
+#: The exit status of an SSH session that failed itself (a connection that
+#: timed out or was reset), not the command it ran.
+SSH_FAILURE = 255
+#: What an error says of a machine's answer: the lines that are not SSH's
+#: own warnings.
+NOISE = (
+    "post-quantum",
+    "store now, decrypt later",
+    "may be vulnerable",
+    "may need to be upgraded",
+)
+
+
+def said(text: str | None, width: int = 300) -> str:
+    """The end of what a process wrote, without SSH's warnings."""
+
+    lines = [
+        line
+        for line in (text or "").splitlines()
+        if line.strip() and not any(noise in line for noise in NOISE)
+    ]
+    return "\n".join(lines)[-width:]
+
+
+def on_machine(
+    ssh: list[str], command: str, *, stdin=None, capture=False, attempts: int = 3
+) -> subprocess.CompletedProcess:
+    """A command on the machine over SSH. A session that fails itself (exit
+    255: a connection that times out or is reset — the machine may be busy
+    while other lanes build) is tried again; the command is one that may be
+    repeated. The last result is returned, for the caller to look at."""
+
+    run: subprocess.CompletedProcess = subprocess.CompletedProcess((), 1)
+    for attempt in range(1, attempts + 1):
+        run = subprocess.run(
+            [*ssh, command],
+            stdin=stdin,
+            capture_output=capture,
+            text=capture,
+        )
+        if run.returncode != SSH_FAILURE or attempt == attempts:
+            return run
+        time.sleep(5 * attempt)
+    return run
 
 
 def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
@@ -1879,12 +1916,23 @@ def stream_tree(
     archiving = subprocess.Popen(
         ["git", "-C", str(repo), "archive", "--format=tar", commit],
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
-    assert archiving.stdout is not None
-    extracting = subprocess.Popen(receiver(), stdin=archiving.stdout)
+    assert archiving.stdout is not None and archiving.stderr is not None
+    extracting = subprocess.Popen(
+        receiver(), stdin=archiving.stdout, stderr=subprocess.PIPE
+    )
+    assert extracting.stderr is not None
     archiving.stdout.close()
+    # Read both answers to their end before waiting: what the receiver wrote
+    # is the reason of a failure (a workspace missing, a connection reset).
+    received = extracting.stderr.read().decode(errors="replace")
+    archived = archiving.stderr.read().decode(errors="replace")
     if extracting.wait() != 0 or archiving.wait() != 0:
-        raise ReleaseError(f"The commit's tree could not be sent to {where}")
+        raise ReleaseError(
+            f"The commit's tree could not be sent to {where}: "
+            + (said(received) or said(archived) or f"exit {extracting.returncode}")
+        )
     with subprocess.Popen(receiver(), stdin=subprocess.PIPE) as sending:
         stream = sending.stdin
         assert stream is not None
@@ -1988,8 +2036,18 @@ def build_on_machine(
     say = print
     say(f"== preparing {workspace} on {machine.name}")
     # cmd.exe reads an `if` with the rest of its line as its body: one call each.
-    on_machine(ssh, f'if exist "{workspace}" rmdir /s /q "{workspace}"', capture=True)
-    on_machine(ssh, f'if not exist "{workspace}" mkdir "{workspace}"', capture=True)
+    # Each is looked at: a session that did not make it leaves no workspace,
+    # and the tree would fail to arrive for a reason nobody saw (2026-12-29).
+    for command in (
+        f'if exist "{workspace}" rmdir /s /q "{workspace}"',
+        f'if not exist "{workspace}" mkdir "{workspace}"',
+    ):
+        done = on_machine(ssh, command, capture=True)
+        if done.returncode != 0:
+            raise ReleaseError(
+                f"the workspace could not be prepared on {machine.name}: "
+                + (said(done.stderr) or said(done.stdout) or f"exit {done.returncode}")
+            )
     say(f"== sending the tree of {commit[:12]} to {machine.name}")
     send_tree(repo, commit, ssh, workspace)
     taken = subprocess.run(

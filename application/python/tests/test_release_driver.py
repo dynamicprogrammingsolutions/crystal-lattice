@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -1144,3 +1145,81 @@ def test_a_run_that_could_not_be_followed_is_not_said_to_have_failed(
     )
     with pytest.raises(release_cli.ReleaseError, match="ended with a failure"):
         release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+
+def test_a_session_that_fails_itself_is_tried_again_and_a_failure_is_explained(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The machine lane lost a tree once (2026-12-29): the session that was
+    to make the workspace failed itself (the machine busy while other lanes
+    built), nobody looked at its exit status, and the tree failed to arrive
+    with a reason nobody saw. A session that fails itself is tried again;
+    what the machine said is the error."""
+
+    calls: list[int] = []
+    answers = iter([255, 255, 0])
+
+    def run(command, **options):
+        calls.append(1)
+        code = next(answers)
+        return subprocess.CompletedProcess(
+            command,
+            code,
+            stdout="",
+            stderr="ssh: connect to host timed out\n" if code else "",
+        )
+
+    monkeypatch.setattr(release_cli.subprocess, "run", run)
+    monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
+    done = release_cli.on_machine(["ssh"], "mkdir x", capture=True)
+    assert done.returncode == 0 and len(calls) == 3
+
+    calls.clear()
+    answers = iter([1])
+    done = release_cli.on_machine(["ssh"], "mkdir x", capture=True)
+    assert done.returncode == 1 and len(calls) == 1  # the command failed: not repeated
+
+    # What an error keeps of the machine's answer.
+    text = "** WARNING: connection is not using a post-quantum key exchange\n** This session may be vulnerable\ntar: could not chdir to 'C:\\x'\n"
+    assert release_cli.said(text) == "tar: could not chdir to 'C:\\x'"
+
+    # The workspace is prepared only by sessions that made it.
+    machine = release_cli.Machine(
+        user="builder",
+        host="vm.example",
+        system="windows",
+        workspace=r"C:\crystal-lattice-build",
+    )
+    monkeypatch.setattr(
+        release_cli,
+        "on_machine",
+        lambda *a, **k: subprocess.CompletedProcess(
+            (), 255, "", "ssh: connect to host timed out\n"
+        ),
+    )
+    with pytest.raises(
+        release_base.ReleaseError,
+        match="the workspace could not be prepared on .*timed out",
+    ):
+        release_cli.build_on_machine(
+            hub.repo, hub.commit, release_base.TARGETS["windows-arm64"], machine
+        )
+
+
+def test_a_tree_that_does_not_arrive_says_why(hub: Hub) -> None:
+    import sys
+
+    refusing = [
+        sys.executable,
+        "-c",
+        "import sys; sys.stderr.write('tar: could not chdir to C:\\\\nope\\n'); sys.exit(2)",
+    ]
+    with pytest.raises(
+        release_base.ReleaseError,
+        match=re.escape(
+            "The commit's tree could not be sent to the machine: tar: could not chdir to C:\\nope"
+        ),
+    ):
+        release_cli.stream_tree(
+            hub.repo, hub.commit, lambda: refusing, where="the machine"
+        )
