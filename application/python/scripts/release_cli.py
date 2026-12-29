@@ -139,6 +139,11 @@ def provision_runtime(request: str, cache: Path, progress: StepLogger) -> Path:
     # as that path, not as a download, and it creates the install directory
     # (named after the request) before it reads the request: so it runs from
     # an empty directory, never from the cache.
+    # On Windows, ``uv python install`` registers the interpreter in the user's
+    # registry, where the ``py`` launcher lists it: a build's runtime is
+    # nobody's Python (2026-12-29: a machine's ``py -0p`` named a runtime
+    # under a build's workspace).
+    registry = ["--no-registry"] if sys.platform == "win32" else []
     with tempfile.TemporaryDirectory(prefix="crystal-uv-") as empty:
         progress.run_visible(
             [
@@ -147,6 +152,7 @@ def provision_runtime(request: str, cache: Path, progress: StepLogger) -> Path:
                 "install",
                 "--install-dir",
                 str(install_dir.resolve()),
+                *registry,
                 "--no-bin",
                 "--python-preference",
                 "only-managed",

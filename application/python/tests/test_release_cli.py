@@ -345,6 +345,22 @@ def test_the_runtime_is_installed_once_and_reused(
         )
         == first
     )
+    # On Windows the runtime is not registered in the user's registry. (Only
+    # what the command sees is changed: ``shutil.which`` of this Mac would
+    # ask for ``.exe`` under a ``win32`` ``sys.platform``.)
+    calls.write_text("")
+    seen = types.SimpleNamespace(platform="win32", executable=sys.executable)
+    monkeypatch.setattr(release_cli, "sys", seen)
+    release_cli.provision_runtime(
+        "cpython-3.11-test-win32", cache, release_cli.StepLogger(total_steps=1)
+    )
+    assert "--no-registry --no-bin" in calls.read_text()
+    calls.write_text("")
+    seen.platform = "darwin"
+    release_cli.provision_runtime(
+        "cpython-3.11-test-darwin", cache, release_cli.StepLogger(total_steps=1)
+    )
+    assert "--no-registry" not in calls.read_text()
 
 
 def test_the_package_s_code_is_signed_before_it_is_archived_on_a_mac_with_the_key_named(
