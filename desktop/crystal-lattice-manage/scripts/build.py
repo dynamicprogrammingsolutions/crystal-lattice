@@ -797,6 +797,7 @@ OUTSIDE_PACKAGE = (
     Path("scripts/build_machine.py"),
     Path("scripts/build_container.py"),
     Path("scripts/code_signing.py"),
+    Path("scripts/release_environment.py"),
 )
 
 
@@ -1383,6 +1384,11 @@ def main() -> int:
     parser = make_parser()
     args = parser.parse_args()
     try:
+        # The application's release environment, loaded before anything is
+        # done: a machine's address, the signing key (RBC-130).
+        import release_environment
+
+        release_environment.load("manage")
         return args.function(args)
     except BuildError as error:
         say(f"error: {error}")

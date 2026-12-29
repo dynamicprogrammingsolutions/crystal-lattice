@@ -43,6 +43,8 @@ from progress import StepLogger
 REPOSITORY_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 if str(REPOSITORY_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_SCRIPTS))
+import release_environment as environment  # noqa: E402
+from release_environment import ReleaseEnvironmentError  # noqa: E402
 
 from build_container import (  # noqa: E402  # after the repository's scripts
     ContainerError,
@@ -64,6 +66,7 @@ from release_base import (  # noqa: E402
     ENVIRONMENTS,
     RECORD_NAME,
     ROOT,
+    build_number,
     TARGETS,
     TARGET_NAMES,
     Lane,
@@ -494,16 +497,41 @@ def build_arguments(**given: Any) -> argparse.Namespace:
     return argparse.Namespace(**arguments)
 
 
-def chosen_targets(given: str | None) -> list[str] | None:
-    if not given:
-        return None
-    names = [name.strip() for name in given.split(",") if name.strip()]
+def named_targets(names: list[str], option: str) -> list[str]:
+    """The targets ``names`` names, in the order of ``TARGETS``; a
+    ``ReleaseError`` naming an unknown one."""
+
     unknown = [name for name in names if name not in TARGETS]
     if unknown or not names:
         raise ReleaseError(
-            "unknown target(s) in --targets: " + ", ".join(unknown or ["<none>"])
+            f"unknown target(s) in {option}: " + ", ".join(unknown or ["<none>"])
         )
     return [target for target in TARGETS if target in set(names)]
+
+
+def chosen_targets(given: str | None) -> list[str] | None:
+    """The targets of a comma-separated ``--targets``; every target when
+    nothing is given."""
+
+    if not given:
+        return None
+    return named_targets(
+        [name.strip() for name in given.split(",") if name.strip()], "--targets"
+    )
+
+
+def selected_targets(args: argparse.Namespace) -> list[str] | None:
+    """What ``plan`` and ``run`` are told to build: every ``--target``
+    (repeatable) and every name of ``--targets`` (comma-separated); every
+    target when neither is given."""
+
+    names = [name for name in (getattr(args, "target", None) or []) if name]
+    for given in (getattr(args, "targets", None) or "").split(","):
+        if given.strip():
+            names.append(given.strip())
+    if not names:
+        return None
+    return named_targets(names, "--target")
 
 
 def store_put(args: argparse.Namespace) -> dict[str, Any]:
@@ -560,36 +588,13 @@ def store_status(args: argparse.Namespace) -> dict[str, Any]:
     )
 
 
-def store_tests(args: argparse.Namespace) -> dict[str, Any]:
-    import build_store
-
-    commit = commit_of(Path(args.repo).resolve(), args.sha)
-    bucket = build_store.resolve_bucket(args.bucket, args.profile)
-    return build_store.put_tests(
-        commit,
-        {
-            "result": args.result,
-            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "workflow": {
-                "run_id": os.environ.get("GITHUB_RUN_ID", ""),
-                "run_url": args.run_url or "",
-            },
-        },
-        bucket=bucket,
-        dry_run=args.dry_run,
-    )
-
-
 def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
-    store = commands.add_parser(
-        "store", help="the build store: put, get, status, tests"
-    )
+    store = commands.add_parser("store", help="the build store: put, get, status")
     sub = store.add_subparsers(dest="store_command", required=True)
     for name, help_text in (
         ("put", "store what was built for a commit on this machine"),
         ("get", "fetch a commit's archives and records, verified"),
         ("status", "what the store holds for a commit"),
-        ("tests", "record the outcome of the workflow's test job"),
     ):
         command = sub.add_parser(name, help=help_text)
         command.add_argument(
@@ -613,9 +618,6 @@ def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
                 action="store_true",
                 help="replace an archive that is stored with another digest",
             )
-        if name == "tests":
-            command.add_argument("--result", default="passed")
-            command.add_argument("--run-url", default="")
         command.set_defaults(handler=globals()[f"store_{name}"])
 
 
@@ -783,17 +785,13 @@ def download_base_url(args: argparse.Namespace) -> str:
 
 
 def missing_of(report: dict[str, Any]) -> list[str]:
-    """What the store lacks for a release: the targets that are not stored,
-    and the workflow's tests when they are not recorded."""
+    """What the store lacks for a release: the targets that are not stored."""
 
-    missing = [
+    return [
         f"{name} ({state['state']})"
         for name, state in report["targets"].items()
         if state["state"] != "stored"
     ]
-    if report["tests"] is None:
-        missing.append("the workflow's tests")
-    return missing
 
 
 def current_version_at(base_url: str) -> str | None:
@@ -859,6 +857,12 @@ def preflight(
                 uv_command()
             except ReleaseError as error:
                 return str(error)
+            if TARGETS[target].platform == "darwin":
+                lacking = environment.missing(environment.APPLE)
+                if lacking:
+                    return environment.complaint(
+                        "cli", lacking, f"{target} is signed on this Mac"
+                    )
             return None
         if where == "machine":
             named = TARGETS[target]
@@ -955,7 +959,6 @@ def plan_of(
         },
         "targets": planned,
         "matrix": {"include": matrix},
-        "tests": report["tests"] if report else None,
         "complete": report["complete"] if report else None,
         "missing": missing_of(report) if report else None,
     }
@@ -1090,7 +1093,7 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         commit,
         preset=args.preset,
         bucket=None if args.without_store else build_bucket(args),
-        targets=chosen_targets(args.targets),
+        targets=selected_targets(args),
         force=args.force,
     )
     planned["release"] = (
@@ -1148,7 +1151,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         commit,
         preset=args.preset,
         bucket=bucket,
-        targets=chosen_targets(args.targets),
+        targets=selected_targets(args),
     )
     todo = [name for name, state in planned["targets"].items() if not state["stored"]]
     beyond = [
@@ -1585,7 +1588,6 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
                 for name, state in report["targets"].items()
                 if state["state"] != "stored"
             )
-            + ("" if report["tests"] is not None else "; the workflow's tests")
         )
     destination = release_dir(repo, commit)
     missing = build_store.get(commit, destination, bucket=bucket)
@@ -1689,6 +1691,126 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
             remove_checkout(repo, where)
 
 
+# The website's release metadata ------------------------------------------------
+
+#: The website reads `src/content/releases/cli.yaml` from the download domain
+#: when it is built; the release writes it here, from the released commit's
+#: records in the store, so that no page carries a second copy of an address
+#: or a digest. (Until the tool's 0.2.7 the application's release wrote it.)
+SITE_RELEASES = Path("landing_page/src/content/releases")
+#: The targets in the order the document always listed them: the Macs, Linux,
+#: then Windows.
+SITE_TARGETS = (
+    "darwin-arm64",
+    "darwin-amd64",
+    "linux-amd64",
+    "linux-arm64",
+    "windows-amd64",
+    "windows-arm64",
+)
+
+
+def quoted(value: Any) -> str:
+    return json.dumps(str(value))
+
+
+def release_yaml(document: dict[str, Any]) -> str:
+    """The metadata as YAML a person can read and diff."""
+
+    lines = [
+        f"product: {quoted(document['product'])}",
+        f"version: {quoted(document['version'])}",
+    ]
+    if document.get("buildNumber") is not None:
+        lines.append(f"buildNumber: {int(document['buildNumber'])}")
+    lines.append(f"tag: {quoted(document['tag'])}")
+    unsigned = document.get("unsigned") or []
+    lines.append("unsigned:" + ("" if unsigned else " []"))
+    for item in unsigned:
+        lines.append(f"  - {quoted(item)}")
+    lines.append("files:")
+    for file in document["files"]:
+        lines += [
+            f"  - target: {quoted(file['target'])}",
+            f"    form: {quoted(file['form'])}",
+            f"    kind: {quoted(file['kind'])}",
+            f"    name: {quoted(file['name'])}",
+            f"    url: {quoted(file['url'])}",
+            f"    bytes: {int(file['bytes'])}",
+            f"    sha256: {quoted(file['sha256'])}",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def tool_document(version: str, url: str, records: dict[str, Any]) -> dict[str, Any]:
+    """The website's document for a released version: its archives and its
+    Windows installers, with the digests the store's records name. The build
+    number is written for a version that has one beyond the first."""
+
+    files = []
+    # The archives first, as the document always listed them; then the
+    # installers, from the records that name them.
+    for form in ("archive", "installer"):
+        for target in SITE_TARGETS:
+            item = records["targets"].get(target, {}).get(form)
+            if item is None:
+                continue
+            files.append(
+                {
+                    "target": target,
+                    "form": form,
+                    "kind": form,
+                    "name": item["name"],
+                    "url": f"{url}/{item['name']}",
+                    "bytes": item.get("bytes") or 0,
+                    "sha256": item["sha256"],
+                }
+            )
+    document: dict[str, Any] = {
+        "product": "Crystal Lattice CLI",
+        "version": version,
+        "tag": tag_of(version),
+        "unsigned": [],
+        "files": files,
+    }
+    build = build_number(version)
+    if build > 1:
+        document["buildNumber"] = build
+    return document
+
+
+def site(args: argparse.Namespace) -> dict[str, Any]:
+    """Write the website's document for the tool: the version the download
+    domain names as current, with the digests of the commit its tag names.
+    ``--dry-run`` writes nothing."""
+
+    repo = Path(args.repo).resolve()
+    base = download_base_url(args).rstrip("/")
+    version = current_version_at(base)
+    if not version:
+        raise ReleaseError(f"the download domain at {base} names no current version")
+    tag_commit = commit_of_tag(repo, tag_of(version))
+    if tag_commit is None:
+        raise ReleaseError(f"{repo} has no tag {tag_of(version)}")
+    records = store_report(tag_commit, build_bucket(args))
+    document = tool_document(version, base, records)
+    path = Path(args.output) / "cli.yaml"
+    if not args.dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(release_yaml(document), encoding="utf-8")
+    return {
+        "dry_run": args.dry_run,
+        "written": {
+            "cli": {
+                "path": str(path),
+                "version": document["version"],
+                "buildNumber": document.get("buildNumber", 1),
+                "files": len(document["files"]),
+            }
+        },
+    }
+
+
 # Machines ----------------------------------------------------------------------
 
 #: The command's own files, laid over the commit's tree on a machine: the
@@ -1730,13 +1852,50 @@ def machine_workspace(machine: Machine, commit: str) -> str:
     return machine.path(f"cli-{commit[:12]}")
 
 
-def on_machine(ssh: list[str], command: str, *, stdin=None, capture=False):
-    return subprocess.run(
-        [*ssh, command],
-        stdin=stdin,
-        capture_output=capture,
-        text=capture,
-    )
+#: The exit status of an SSH session that failed itself (a connection that
+#: timed out or was reset), not the command it ran.
+SSH_FAILURE = 255
+#: What an error says of a machine's answer: the lines that are not SSH's
+#: own warnings.
+NOISE = (
+    "post-quantum",
+    "store now, decrypt later",
+    "may be vulnerable",
+    "may need to be upgraded",
+)
+
+
+def said(text: str | None, width: int = 300) -> str:
+    """The end of what a process wrote, without SSH's warnings."""
+
+    lines = [
+        line
+        for line in (text or "").splitlines()
+        if line.strip() and not any(noise in line for noise in NOISE)
+    ]
+    return "\n".join(lines)[-width:]
+
+
+def on_machine(
+    ssh: list[str], command: str, *, stdin=None, capture=False, attempts: int = 3
+) -> subprocess.CompletedProcess:
+    """A command on the machine over SSH. A session that fails itself (exit
+    255: a connection that times out or is reset — the machine may be busy
+    while other lanes build) is tried again; the command is one that may be
+    repeated. The last result is returned, for the caller to look at."""
+
+    run: subprocess.CompletedProcess = subprocess.CompletedProcess((), 1)
+    for attempt in range(1, attempts + 1):
+        run = subprocess.run(
+            [*ssh, command],
+            stdin=stdin,
+            capture_output=capture,
+            text=capture,
+        )
+        if run.returncode != SSH_FAILURE or attempt == attempts:
+            return run
+        time.sleep(5 * attempt)
+    return run
 
 
 def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
@@ -1757,12 +1916,23 @@ def stream_tree(
     archiving = subprocess.Popen(
         ["git", "-C", str(repo), "archive", "--format=tar", commit],
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
-    assert archiving.stdout is not None
-    extracting = subprocess.Popen(receiver(), stdin=archiving.stdout)
+    assert archiving.stdout is not None and archiving.stderr is not None
+    extracting = subprocess.Popen(
+        receiver(), stdin=archiving.stdout, stderr=subprocess.PIPE
+    )
+    assert extracting.stderr is not None
     archiving.stdout.close()
+    # Read both answers to their end before waiting: what the receiver wrote
+    # is the reason of a failure (a workspace missing, a connection reset).
+    received = extracting.stderr.read().decode(errors="replace")
+    archived = archiving.stderr.read().decode(errors="replace")
     if extracting.wait() != 0 or archiving.wait() != 0:
-        raise ReleaseError(f"The commit's tree could not be sent to {where}")
+        raise ReleaseError(
+            f"The commit's tree could not be sent to {where}: "
+            + (said(received) or said(archived) or f"exit {extracting.returncode}")
+        )
     with subprocess.Popen(receiver(), stdin=subprocess.PIPE) as sending:
         stream = sending.stdin
         assert stream is not None
@@ -1866,8 +2036,18 @@ def build_on_machine(
     say = print
     say(f"== preparing {workspace} on {machine.name}")
     # cmd.exe reads an `if` with the rest of its line as its body: one call each.
-    on_machine(ssh, f'if exist "{workspace}" rmdir /s /q "{workspace}"', capture=True)
-    on_machine(ssh, f'if not exist "{workspace}" mkdir "{workspace}"', capture=True)
+    # Each is looked at: a session that did not make it leaves no workspace,
+    # and the tree would fail to arrive for a reason nobody saw (2026-12-29).
+    for command in (
+        f'if exist "{workspace}" rmdir /s /q "{workspace}"',
+        f'if not exist "{workspace}" mkdir "{workspace}"',
+    ):
+        done = on_machine(ssh, command, capture=True)
+        if done.returncode != 0:
+            raise ReleaseError(
+                f"the workspace could not be prepared on {machine.name}: "
+                + (said(done.stderr) or said(done.stdout) or f"exit {done.returncode}")
+            )
     say(f"== sending the tree of {commit[:12]} to {machine.name}")
     send_tree(repo, commit, ssh, workspace)
     taken = subprocess.run(
@@ -2099,12 +2279,19 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     )
     plan_parser.add_argument("--targets", default=None, help="comma-separated targets")
     plan_parser.add_argument(
+        "--target",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="plan this target only (repeatable)",
+    )
+    plan_parser.add_argument(
         "--without-store", action="store_true", help="do not ask the store"
     )
     plan_parser.add_argument(
         "--force",
         action="store_true",
-        help="list every GitHub target, stored or not (for a run that only tests)",
+        help="list every GitHub target, stored or not (for a run that tries the archives)",
     )
     plan_parser.set_defaults(handler=plan)
 
@@ -2117,6 +2304,13 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
         "--preset", default=None, help="a preset (default: default)"
     )
     run_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    run_parser.add_argument(
+        "--target",
+        action="append",
+        default=None,
+        metavar="NAME",
+        help="build this target only, in every environment (repeatable)",
+    )
     run_parser.add_argument(
         "--sequential",
         action="store_true",
@@ -2151,6 +2345,18 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     )
     publish_parser.set_defaults(handler=publish)
 
+    site_parser = commands.add_parser(
+        "site", help="write the website's release document for the tool"
+    )
+    common(site_parser, sha=False)
+    site_parser.add_argument(
+        "--output",
+        type=Path,
+        default=ROOT / SITE_RELEASES,
+        help=f"where to write cli.yaml (default: the repository's {SITE_RELEASES})",
+    )
+    site_parser.set_defaults(handler=site)
+
     current_parser = commands.add_parser(
         "current", help="make a published version the current one"
     )
@@ -2171,12 +2377,40 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def need_environment(command: str, args: argparse.Namespace) -> None:
+    """The program's release environment is loaded (nothing the process has
+    is overridden); then what this command needs is required here, so a
+    missing value is complained about before anything is done."""
+
+    environment.load("cli")
+    if command != "run" or args.dry_run:
+        # A single ``build`` may leave a darwin archive unsigned (a build
+        # without the key, for a test); a release build signs, so ``run``
+        # needs the key. A dry run says what would happen without them.
+        return
+    repo = Path(args.repo).resolve()
+    placement = load_preset(repo, args.preset).targets
+    for name in selected_targets(args) or list(TARGETS):
+        where = placement[name].where
+        if where == "local" and TARGETS[name].platform == "darwin":
+            environment.require(
+                "cli", environment.APPLE, f"{name} is signed on this Mac"
+            )
+        if where == "machine" and not getattr(args, "machine", None):
+            environment.require(
+                "cli",
+                environment.WINDOWS_MACHINE,
+                f"{name} is built on your machine over SSH (or give --machine)",
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     handler: Callable[[argparse.Namespace], Any] = args.handler
     try:
+        need_environment(str(args.command), args)
         result = handler(args)
-    except ReleaseError as error:
+    except (ReleaseError, ReleaseEnvironmentError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:

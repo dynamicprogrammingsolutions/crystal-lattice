@@ -69,8 +69,9 @@ The public URL layout is:
 ```
 
 `website-release.yaml` is the website's document of the tool's current
-release, written by the release workflows from what the domains serve and
-fetched by the website's build (`landing_page/scripts/fetch-releases.mjs`),
+release, written by the tool's release (`release_cli.py site`) from the
+released commit's records and published by its workflow, and fetched by
+the website's build (`landing_page/scripts/fetch-releases.mjs`),
 so that no release commits to the repository. Unlike a released file it is
 overwritten by every release, and cached for a minute.
 `publish-website-release.sh` publishes it and says whether it changed.
@@ -283,14 +284,13 @@ until it is released or for thirty days (a lifecycle rule removes it):
 ```text
 s3://<build-store-bucket>/crystal-lattice-cli/<commit>/<target>/<archive>
 s3://<build-store-bucket>/crystal-lattice-cli/<commit>/<target>/record.json
-s3://<build-store-bucket>/crystal-lattice-cli/<commit>/tests.json
 ```
 
 - `record.json` is written by the release command after the target's
   scenarios passed where the archive was built: digest, size, environment,
   time, and the scenarios.
-- `tests.json` is written by the build workflow once the commit's tests
-  passed.
+- A build runs no tests of the repository (since 2026-12-29): the push that
+  brought the commit ran them, so there is no `tests.json`.
 
 The role GitHub Actions assumes may get and put objects under that prefix
 and list it; it never deletes from the store (the lifecycle rule does). The
@@ -311,7 +311,7 @@ A build is of a commit, and a release builds nothing.
 
 - `build-crystal-lattice-cli.yml` starts on demand only: `npm run cli:release:build`
   starts it for the commit, or it is started by hand. Nothing builds on a
-  push. It tests the commit, builds the targets that the release preset
+  push. It builds the targets that the release preset
   gives to GitHub and that are not in the build store yet, and stores each
   archive with its record (a Windows target's `setup.exe` beside it, from
   0.2.8).

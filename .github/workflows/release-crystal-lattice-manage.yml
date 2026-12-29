@@ -143,14 +143,15 @@ jobs:
             --base-url "$MANAGE_DOWNLOADS_BASE_URL" \
             --version "$version"
 
-      - name: Publish the website's release documents
+      - name: Publish the website's release document
         # The website names the released versions from two documents. The
         # command writes them from what the domains serve, and they are
         # published to the download domain, where the website's build fetches
         # them. Nothing is committed: the rules of the main branch want a pull
         # request with an approval, which a workflow cannot give itself
-        # (Q-74-1; the user chose the domain, 2026-12-28). When either
-        # document changed, the website's deployment is started here.
+        # (Q-74-1; the user chose the domain, 2026-12-28). When the
+        # document changed, the website's deployment is started here. (The
+        # tool's document is the tool's release's to write.)
         # A release started by a tag has no inputs: it publishes, verifies and
         # names the versions for the website. The two options mean something
         # only when the workflow is started by hand (`inputs` is empty on a
@@ -162,7 +163,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CLI_DOWNLOADS_BUCKET: ${{ vars.CLI_DOWNLOADS_BUCKET }}
           CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID }}
-          CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
           MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
           STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
           TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
@@ -172,19 +172,13 @@ jobs:
           : "${STORE_BUCKET:?MANAGE_BUILD_STORE_BUCKET repository variable is required}"
           python desktop/crystal-lattice-manage/scripts/release.py site \
             --bucket "$STORE_BUCKET"
-          changed=0
-          for document in "cli:$CLI_DOWNLOADS_BASE_URL" "manage:$MANAGE_DOWNLOADS_BASE_URL"; do
-            product="${document%%:*}"
-            base="${document#*:}"
-            result="$(bash deploy/aws-cli-downloads/publish-website-release.sh \
-              --bucket "$CLI_DOWNLOADS_BUCKET" \
-              --distribution-id "$CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID" \
-              --base-url "$base" \
-              "landing_page/src/content/releases/$product.yaml" | tail -n 1)"
-            echo "The website's $product document: $result"
-            if [ "$result" = "changed" ]; then changed=1; fi
-          done
-          if [ "$changed" = "1" ]; then
+          result="$(bash deploy/aws-cli-downloads/publish-website-release.sh \
+            --bucket "$CLI_DOWNLOADS_BUCKET" \
+            --distribution-id "$CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID" \
+            --base-url "$manage_BASE_URL" \
+            "landing_page/src/content/releases/manage.yaml" | tail -n 1)"
+          echo "The website's manage document: $result"
+          if [ "$result" = "changed" ]; then
             gh workflow run deploy-static-sites.yml --ref "$TARGET_BRANCH"
             echo "The website's deployment is started."
           else

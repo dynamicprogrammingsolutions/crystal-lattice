@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -128,9 +129,6 @@ class Hub(Store):
         for target in EVERY_TARGET:
             build_fake(self.repo, self.commit, target, target.encode())
         build_store.put(self.repo, self.commit, bucket=BUCKET)
-        build_store.put_tests(
-            self.commit, {"result": "passed", "workflow": {}}, bucket=BUCKET
-        )
 
     def preset(self, name: str, local: tuple[str, ...], rest: str = "github") -> None:
         """A preset: the targets of ``local`` here, every other target on
@@ -182,7 +180,6 @@ def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
     assert plan["commit"] == hub.commit
     assert plan["version"] == "0.2.5"
     assert plan["preset"]["name"] == "default"
-    assert plan["tests"] is None
     assert plan["targets"]["darwin-amd64"] == {
         "where": "local",
         "via": "rosetta",
@@ -210,7 +207,8 @@ def test_the_plan_says_whether_the_commit_can_be_released(hub: Hub) -> None:
     report = last_json(out)["release"]
     assert report["ready"] is False and len(report["blocking"]) == 1
     assert "darwin-arm64 (missing)" in report["blocking"][0]
-    assert "the workflow's tests" in report["blocking"][0]
+    # The repository's tests are not a build's to run or record (2026-12-29).
+    assert "tests" not in report["blocking"][0]
     # What is left to build elsewhere is looked at; it stops no release.
     assert report["buildable_now"] is False
     machine = next(
@@ -244,8 +242,20 @@ def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> Non
     report = last_json(out)
     assert report["version"] == "0.2.5"
     assert report["store"]["complete"] is True
-    assert report["store"]["tests"]["result"] == "passed"
     assert sorted(report["built_here"]) == sorted(EVERY_TARGET)
+
+
+@pytest.fixture
+def release_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Apple key is named, as a release build here requires (RBC-130);
+    the tests that use it build through a stand-in."""
+
+    for name in (
+        "CRYSTAL_APPLE_KEY_ID",
+        "CRYSTAL_APPLE_ISSUER_ID",
+        "CRYSTAL_APPLE_KEY_PATH",
+    ):
+        monkeypatch.setenv(name, "stand-in")
 
 
 def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
@@ -309,7 +319,7 @@ def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
 
 
 def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, release_key: None
 ) -> None:
     built: list[str] = []
 
@@ -371,7 +381,7 @@ def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
     assert code == 1
     assert "does not hold a complete build" in err
     assert "linux-amd64 (missing)" in err
-    assert "the workflow's tests" in err
+    assert "tests" not in err
     assert hub.gh_calls() == []
 
 
@@ -975,6 +985,92 @@ def test_the_driver_refuses_to_let_github_build_a_commit_that_is_not_on_the_orig
     assert code == 0 and "build-crystal-lattice-cli.yml" in out
 
 
+def test_a_target_filter_names_what_every_environment_builds(hub: Hub) -> None:
+    """``--target`` (repeatable) selects targets; every environment builds
+    only those (RBC-129). ``--targets`` stays as the comma-separated form."""
+
+    code, out, err = command(
+        hub,
+        "plan",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "windows-amd64",
+        "--target",
+        "windows-arm64",
+    )
+    assert code == 0, err
+    assert sorted(last_json(out)["targets"]) == ["windows-amd64", "windows-arm64"]
+    # The matrix names the GitHub target of the selection only.
+    assert [item["target"] for item in last_json(out)["matrix"]["include"]] == [
+        "windows-amd64"
+    ]
+
+    code, out, err = command(
+        hub,
+        "plan",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "linux-amd64",
+        "--targets",
+        "linux-arm64",
+    )
+    assert code == 0, err
+    assert sorted(last_json(out)["targets"]) == ["linux-amd64", "linux-arm64"]
+
+    # A run plans the same selection: the local lane, the container and the
+    # machine each get what is theirs among the selected targets.
+    code, out, err = command(
+        hub,
+        "run",
+        "--dry-run",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "darwin-arm64",
+        "--target",
+        "linux-amd64",
+    )
+    assert code == 0, err
+    planned = last_json(out)["planned"]["targets"]
+    assert sorted(planned) == ["darwin-arm64", "linux-amd64"]
+    assert "windows" not in json.dumps(last_json(out)["machines"])
+    # GitHub's lane gets the selection's GitHub target alone.
+    workflow = json.dumps(last_json(out)["workflow"])
+    assert "linux-amd64" in workflow and "windows" not in workflow
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET, "--target", "windows-x64")
+    assert code == 1
+    assert "unknown target(s) in --target: windows-x64" in err
+
+
+def test_a_run_without_what_it_needs_complains_before_building(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, release_key: None
+) -> None:
+    """A release build needs the Apple key for a form signed here and the
+    machine's address for a target built on it; a run without them stops
+    before anything is built, naming what is missing and where it goes
+    (RBC-130). The key is named here; the machine is not."""
+
+    built: list[str] = []
+    monkeypatch.setattr(release_cli, "build", lambda args: built.append(args.target))
+    monkeypatch.setattr(
+        release_cli, "build_on_machine", lambda *a, **k: pytest.fail("built")
+    )
+
+    code, out, err = command(hub, "run", "--bucket", BUCKET)
+
+    assert code == 1
+    assert (
+        "CRYSTAL_LATTICE_WINDOWS_BUILD_HOST, CRYSTAL_LATTICE_WINDOWS_BUILD_USER are not set"
+        in err
+    )
+    assert "windows-arm64 is built on your machine over SSH (or give --machine)" in err
+    assert "cli-release.env" in err
+    assert built == []
+
+
 def test_publishing_without_making_current_and_making_current_later(
     hub: Hub,
 ) -> None:
@@ -1049,3 +1145,81 @@ def test_a_run_that_could_not_be_followed_is_not_said_to_have_failed(
     )
     with pytest.raises(release_cli.ReleaseError, match="ended with a failure"):
         release_cli.watch_run("example/crystal-lattice", "w.yml", "123")
+
+
+def test_a_session_that_fails_itself_is_tried_again_and_a_failure_is_explained(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The machine lane lost a tree once (2026-12-29): the session that was
+    to make the workspace failed itself (the machine busy while other lanes
+    built), nobody looked at its exit status, and the tree failed to arrive
+    with a reason nobody saw. A session that fails itself is tried again;
+    what the machine said is the error."""
+
+    calls: list[int] = []
+    answers = iter([255, 255, 0])
+
+    def run(command, **options):
+        calls.append(1)
+        code = next(answers)
+        return subprocess.CompletedProcess(
+            command,
+            code,
+            stdout="",
+            stderr="ssh: connect to host timed out\n" if code else "",
+        )
+
+    monkeypatch.setattr(release_cli.subprocess, "run", run)
+    monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
+    done = release_cli.on_machine(["ssh"], "mkdir x", capture=True)
+    assert done.returncode == 0 and len(calls) == 3
+
+    calls.clear()
+    answers = iter([1])
+    done = release_cli.on_machine(["ssh"], "mkdir x", capture=True)
+    assert done.returncode == 1 and len(calls) == 1  # the command failed: not repeated
+
+    # What an error keeps of the machine's answer.
+    text = "** WARNING: connection is not using a post-quantum key exchange\n** This session may be vulnerable\ntar: could not chdir to 'C:\\x'\n"
+    assert release_cli.said(text) == "tar: could not chdir to 'C:\\x'"
+
+    # The workspace is prepared only by sessions that made it.
+    machine = release_cli.Machine(
+        user="builder",
+        host="vm.example",
+        system="windows",
+        workspace=r"C:\crystal-lattice-build",
+    )
+    monkeypatch.setattr(
+        release_cli,
+        "on_machine",
+        lambda *a, **k: subprocess.CompletedProcess(
+            (), 255, "", "ssh: connect to host timed out\n"
+        ),
+    )
+    with pytest.raises(
+        release_base.ReleaseError,
+        match="the workspace could not be prepared on .*timed out",
+    ):
+        release_cli.build_on_machine(
+            hub.repo, hub.commit, release_base.TARGETS["windows-arm64"], machine
+        )
+
+
+def test_a_tree_that_does_not_arrive_says_why(hub: Hub) -> None:
+    import sys
+
+    refusing = [
+        sys.executable,
+        "-c",
+        "import sys; sys.stderr.write('tar: could not chdir to C:\\\\nope\\n'); sys.exit(2)",
+    ]
+    with pytest.raises(
+        release_base.ReleaseError,
+        match=re.escape(
+            "The commit's tree could not be sent to the machine: tar: could not chdir to C:\\nope"
+        ),
+    ):
+        release_cli.stream_tree(
+            hub.repo, hub.commit, lambda: refusing, where="the machine"
+        )

@@ -52,6 +52,8 @@ const desktopRelease = z.object({
 const releasedProduct = z.object({
   product: z.string(),
   version: z.string(),
+  // The tool's build of the version, from its second build on.
+  buildNumber: z.number().int().positive().optional(),
   tag: z.string(),
   cliVersion: z.string().optional(),
   sourceCommit: z.string().optional(),

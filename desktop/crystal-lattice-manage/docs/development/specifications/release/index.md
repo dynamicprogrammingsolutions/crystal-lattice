@@ -35,7 +35,7 @@ This specification has three layers:
 | Group | How it applies to the application |
 | --- | --- |
 | The steps | `manage:release:plan`, `manage:release:build` and `manage:release:publish` run `plan`, `run` and `release` of `desktop/crystal-lattice-manage/scripts/release.py`; `manage:release:current` runs `current`. Each ends with one line of JSON. |
-| Builds by commit | The ten forms of a commit (five targets, the application alone and with the tool) are stored under `crystal-lattice-manage/<commit>/<target>/<form>/` with their files, `manifest.json` and `record.json`; the build workflow writes `tests.json`. `release-presets/manage/default.json` builds the Mac bundle on this Mac, Windows ARM64 on its machine, Linux ARM64 in the container, and gives the two x64 targets to GitHub. |
+| Builds by commit | The ten forms of a commit (five targets, the application alone and with the tool) are stored under `crystal-lattice-manage/<commit>/<target>/<form>/` with their files, `manifest.json` and `record.json`. (A build runs no tests of the repository since 2026-12-29, D-79-1: the push ran them.) `release-presets/manage/default.json` builds the Mac bundle on this Mac, Windows ARM64 on its machine, Linux ARM64 in the container, and gives the two x64 targets to GitHub. |
 | The release | The tag `crystal-lattice-manage-v<version>` starts "Release crystal-lattice-manage": the forms are taken from the store, verified, given the GitHub Release, and published by `deploy/aws-manage-downloads/publish-assets.sh` with `latest.json`. |
 | Current | `latest.json` on the download domain, the website's source. `publish` moves it unless `--no-current`; `manage:release:current -- --version <version>` moves it later. |
 | A rehearsal | `--profile test` addresses the testing domain; `--draft` stops after the draft GitHub Release. |
@@ -65,7 +65,7 @@ what the workflows and the machines run, and is not in the procedure:
 `publish-from-store` (what the release workflow runs for a tag), and `site`
 (the website's metadata, for both products; the release workflow runs it).
 
-**What `plan` checks.** The store (the ten forms and the tests record), the
+**What `plan` checks.** The store (the ten forms), the
 tag on the origin (free, naming this commit, or another), the version on the
 download domain, and, for what is left to build, whether this machine has
 `npm`, whether its Docker is running for the container, and whether the

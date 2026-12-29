@@ -559,7 +559,7 @@ external automation consumer is identified.
 A build is of a commit, never of a version label. What was built from a
 commit is kept in a private build store under the commit's id, each archive
 with the record its build wrote (digest, size, environment, scenarios), and
-with the result of the commit's test job; what is not released goes after
+with the result of the commit's build (its own checks; the repository's tests are a push's to run, D-79-1); what is not released goes after
 thirty days. An archive enters the store only after its scenarios passed.
 
 A version tag releases, and builds nothing. It requires the tagged commit's

@@ -175,9 +175,9 @@ this machine could build what is missing (npm, Docker running, the machine
 answering). A machine that does not answer is said and stops nothing.
 
 **`build`** makes the forms the store lacks where the preset says, and
-starts the build workflow for GitHub's two targets; the workflow tests the
-commit (the application's own tests and the tests of the release mechanism),
-builds, and records that the tests passed. Add `-- --targets windows-amd64`
+starts the build workflow for GitHub's two targets; the workflow builds them
+(no tests of the repository: the push ran them; what a build checks is each
+form's own verification and package check). Add `-- --targets windows-amd64`
 for a subset, `-- --cli-version <version>` to bundle another released tool.
 
 A form counts when `build.py verify` passed and the package check of its
@@ -194,8 +194,8 @@ commit's `package.json` declares — and the tag starts
 forms from the store, verifies each against its record, lays them out under
 their published names, creates the GitHub Release, publishes to the download
 domain, checks the public downloads from outside, and publishes the
-website's two release documents to the download domain, where the
-website's build fetches them; when they changed, the website's deployment
+website's release document of the application to the download domain, where
+the website's build fetches it; when it changed, the website's deployment
 is started. Nothing is committed to the repository (Q-74-1). It runs on a
 Linux runner, where nothing can read a Mac image's signature: the publisher
 takes the statement the build wrote into each Mac form's manifest, on the
@@ -222,9 +222,19 @@ stops after the draft GitHub Release.
 People use `plan`, `build` (`run` in the command) and `publish` (`release`
 in the command). The rest is plumbing: `build` (one form), `store …`,
 `targets`, `status`, `publish-from-store` (what the workflow runs), and
-`site` (the website's two release documents, for both products, from what
-the domains serve; the release workflows write and publish them, nobody
-needs to by hand).
+`site` (the website's release document of the application, from what the
+domain serves and what was built; the release workflow writes and publishes
+it, nobody needs to by hand. The tool's document is the tool's release's to
+write, `release_cli.py site`).
+
+**The release environment.** The application's release commands read
+`~/.config/crystal-lattice/manage-release.env` at start, overriding
+nothing the process has: it sets the AWS region and includes the shared
+concerns, `apple-release.env` (the signing key) and `windows-build.env`
+(the Windows build machine). A run that needs a value nothing sets — the
+key for a form signed here, the machine's address for a form built on it —
+stops before building and names it and the file; `plan` says the same and
+stops nothing. The format is `scripts/release_environment.py`.
 
 ### Failures met, and what they mean
 

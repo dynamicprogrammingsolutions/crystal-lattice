@@ -15,7 +15,8 @@ import test from "node:test";
 const script = new URL("../scripts/fetch-releases.mjs", import.meta.url);
 const committed = {
   cli: 'product: "Crystal Lattice CLI"\nversion: "0.0.1-committed"\ntag: "t"\nfiles: []\n',
-  manage: 'product: "Crystal Lattice Manage"\nversion: "0.0.1-committed"\ntag: "t"\nfiles: []\n',
+  manage:
+    'product: "Crystal Lattice Manage"\nversion: "0.0.1-committed"\ntag: "t"\nfiles: []\n',
   desktop:
     'product: "Crystal Lattice Desktop"\nversion: "0.0.1-committed"\nbuildNumber: 1\nminimumMacos: "14.0"\narchitectures:\n  - "arm64"\ndmg:\n  filename: "a.dmg"\n  url: "https://x/a.dmg"\n  sha256: "0"\n',
 };
@@ -87,7 +88,10 @@ test("the build takes the release documents from the domain", async () => {
       served["/crystal-lattice-manage/website-release.yaml"],
     );
     assert.equal(
-      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      readFileSync(
+        path.join(root, "src/content/releases/desktop.yaml"),
+        "utf8",
+      ),
       served["/crystal-lattice-desktop/website-release.yaml"],
     );
   } finally {
@@ -111,7 +115,10 @@ test("the desktop document has its own shape, and another is refused", async () 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /not a release document of the expected shape/);
     assert.equal(
-      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      readFileSync(
+        path.join(root, "src/content/releases/desktop.yaml"),
+        "utf8",
+      ),
       committed.desktop,
     );
   } finally {
@@ -131,15 +138,22 @@ test("a strict build fails on a document the domain lacks and keeps the file", a
       `http://127.0.0.1:${server.address().port}`,
       "--strict",
     );
-    assert.equal(result.status, 1, "the website must not show an old release silently");
+    assert.equal(
+      result.status,
+      1,
+      "the website must not show an old release silently",
+    );
     assert.match(result.stderr, /HTTP 404/);
     assert.equal(
       readFileSync(path.join(root, "src/content/releases/manage.yaml"), "utf8"),
       committed.manage,
-      "the file that was not replaced is left as it was"
+      "the file that was not replaced is left as it was",
     );
     assert.equal(
-      readFileSync(path.join(root, "src/content/releases/desktop.yaml"), "utf8"),
+      readFileSync(
+        path.join(root, "src/content/releases/desktop.yaml"),
+        "utf8",
+      ),
       committed.desktop,
     );
     assert.equal(
@@ -174,6 +188,50 @@ test("a document of another shape is refused", async () => {
   }
 });
 
+test("the tool's document may carry its build number, as a number", async () => {
+  const withBuild =
+    'product: "Crystal Lattice CLI"\nversion: "9.8.7+2"\nbuildNumber: 2\ntag: "crystal-lattice-cli-v9.8.7+2"\nfiles:\n  - target: "linux-amd64"\n    form: "archive"\n    kind: "archive"\n    name: "a.tar.gz"\n    url: "https://download.example/crystal-lattice-cli/a.tar.gz"\n    bytes: 1\n    sha256: "abc"\n';
+  const accepted = await domain({
+    ...served,
+    "/crystal-lattice-cli/website-release.yaml": withBuild,
+  });
+  try {
+    const root = site();
+    const result = await fetchReleases(
+      root,
+      `http://127.0.0.1:${accepted.address().port}`,
+      "--strict",
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      readFileSync(path.join(root, "src/content/releases/cli.yaml"), "utf8"),
+      withBuild,
+    );
+  } finally {
+    accepted.close();
+  }
+  // A build number that is not a number is another shape.
+  const refused = await domain({
+    ...served,
+    "/crystal-lattice-cli/website-release.yaml": withBuild.replace(
+      "buildNumber: 2",
+      'buildNumber: "2"',
+    ),
+  });
+  try {
+    const root = site();
+    const result = await fetchReleases(
+      root,
+      `http://127.0.0.1:${refused.address().port}`,
+      "--strict",
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not a release document of the expected shape/);
+  } finally {
+    refused.close();
+  }
+});
+
 test("without the strict flag a domain that does not answer leaves the committed files", async () => {
   const root = site();
   // Nothing listens at this loopback port.
@@ -182,7 +240,10 @@ test("without the strict flag a domain that does not answer leaves the committed
   assert.match(result.stderr + result.stdout, /the committed .* stays/);
   for (const [product, text] of Object.entries(committed)) {
     assert.equal(
-      readFileSync(path.join(root, `src/content/releases/${product}.yaml`), "utf8"),
+      readFileSync(
+        path.join(root, `src/content/releases/${product}.yaml`),
+        "utf8",
+      ),
       text,
     );
   }

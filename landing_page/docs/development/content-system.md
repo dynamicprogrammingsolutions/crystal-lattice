@@ -43,10 +43,12 @@ writes to them — see `docs/development/releases.md` at the root):
 src/content/releases/
 ```
 
-None of the three is edited by hand. `manage.yaml` and `cli.yaml` are
-written by the tool's and the application's releases (`release.py site`)
-from what the download domain serves, and carry every released file with
-its address and digest. `desktop.yaml` is written by the desktop release's
+None of the three is edited by hand. `cli.yaml` is written by the tool's
+release (`release_cli.py site`) and `manage.yaml` by the application's
+(`release.py site`), each from the released commit's records and what the
+download domain serves; `cli.yaml` names the tool's build number
+(`buildNumber`) from the second build of a version on. Both carry every
+released file with its address and digest. `desktop.yaml` is written by the desktop release's
 publication (`deploy/aws-desktop-downloads/write-website-release.py`) from
 the release's metadata: the version, the build number, the minimum macOS,
 the architectures, and the disk image's name, address and digest. A page

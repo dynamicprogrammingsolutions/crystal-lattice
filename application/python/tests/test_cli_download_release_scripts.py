@@ -533,7 +533,12 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     # The build workflow stores each archive with its record; the release
     # workflow takes the commit's archives from the store.
     assert "release_cli.py store put" in build_workflow
-    assert "release_cli.py store tests" in build_workflow
+    # The repository's tests are not run by a build: a push runs them (the
+    # user, 2026-12-29); the build checks what it builds, each target's
+    # scenarios.
+    assert "store tests" not in build_workflow
+    assert "pytest" not in build_workflow and "name: Test" not in build_workflow
+    assert "needs: test" not in build_workflow
     assert "release_cli.py publish-from-store" in release_workflow
     assert "CLI_BUILD_STORE_BUCKET" in build_workflow
     assert "CLI_BUILD_STORE_BUCKET" in release_workflow
@@ -546,20 +551,19 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     assert "push:" not in build_workflow and "branches:" not in build_workflow
     assert "workflow_dispatch:" in build_workflow
     assert "tags:" not in build_workflow
-    # The release ends by publishing the website's release documents to the
-    # download domain and starting the website's deployment when they
-    # changed: the website names what the domain serves, and nothing is
-    # committed (the main branch takes changes through a pull request with an
-    # approval, which a workflow cannot give itself; Q-74-1).
-    assert "release.py site" in release_workflow
+    # The release ends by publishing the website's release document to the
+    # download domain and starting the website's deployment when it changed:
+    # the website names what the domain serves, and nothing is committed (the
+    # main branch takes changes through a pull request with an approval,
+    # which a workflow cannot give itself; Q-74-1). The document is the
+    # tool's own to write, from the released commit's records (the
+    # application's release wrote it until the tool's 0.2.7).
+    assert "release_cli.py site" in release_workflow
+    assert "release.py site" not in release_workflow
     assert "deploy/aws-cli-downloads/publish-website-release.sh" in release_workflow
-    # Both documents: the tool's own, and the application's (which names the
-    # tool's Windows installers once the application's release published them).
-    assert "landing_page/src/content/releases/$product.yaml" in release_workflow
-    assert (
-        '"cli:$CLI_DOWNLOADS_BASE_URL" "manage:$MANAGE_DOWNLOADS_BASE_URL"'
-        in release_workflow
-    )
+    assert '"landing_page/src/content/releases/cli.yaml"' in release_workflow
+    assert "releases/manage.yaml" not in release_workflow
+    assert "MANAGE_DOWNLOADS_BASE_URL" not in release_workflow
     assert "gh workflow run deploy-static-sites.yml --ref" in release_workflow
     assert "gh pr create" not in release_workflow
     assert "HEAD:refs/heads/" not in release_workflow
@@ -647,9 +651,7 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     assert "if: matrix.target == 'windows-arm64'" in build_workflow
     assert "openssl:$triplet" in build_workflow
     assert '"OPENSSL_STATIC=1"' in build_workflow
-    build_job = build_workflow[
-        build_workflow.index("  build:") : build_workflow.index("  record:")
-    ]
+    build_job = build_workflow[build_workflow.index("  build:") :]
     assert build_job.count("name: Enable Git long paths") == 1
     assert "if: runner.os == 'Windows'" in build_job
     assert "git config --global core.longpaths true" in build_job
@@ -664,7 +666,7 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     assert build_job.index(
         "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}"
     ) > build_job.index("name: Build the archive and run its scenarios")
-    for job in (build_job, build_workflow[: build_workflow.index("  plan:")]):
+    for job in (build_job, plan_job):
         steps_at = job.index("    steps:")
         assert "runner." not in job[:steps_at]
     assert build_job.index("release_cli.py build") < build_job.index(
@@ -998,19 +1000,22 @@ def test_release_workflows_install_only_core_and_application() -> None:
         assert "plugins/tool-compat-shared" not in workflow
         assert "plugins/mcp-shared" not in workflow
         assert "plugins/web-fetch-shared" not in workflow
-        assert (
-            "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
-            "-q -m integration" in build_workflow
-        )
+
+    # The repository's tests run on a push (the public CI), not in a build
+    # or a release (the user, 2026-12-29): the three runs the build's test
+    # job once made are the public CI's.
+    assert (
+        "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
+        "-q -m integration" in public_ci_workflow
+    )
+    for workflow in (release_workflow, build_workflow):
+        assert "pytest" not in workflow
 
     # Test setup installs no plugin package or SDK. Local auth integration
     # resolves the real plugin and its dependencies through the normal loader.
     assert "openai" not in release_workflow
     assert "openai" not in build_workflow
-    assert (
-        'python -m pip install -e "core/python[dev]" -e "application/python[dev]"\n'
-        in build_workflow
-    )
+    assert "core/python[dev]" not in build_workflow
     assert (
         "python -m pip install \\\n"
         '            -e "core/python[dev]" \\\n'
@@ -1152,6 +1157,66 @@ def test_bump_script_supports_minor_and_major_segments(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     assert 'version = "10.0.0"' in pyproject
+
+
+def test_a_build_bump_raises_the_build_and_leaves_the_version_and_the_docs_alone(
+    tmp_path: Path,
+) -> None:
+    """``--bump build``: 9.8.7 -> 9.8.7+2 -> 9.8.7+3; the documentation, which
+    names versions without their builds, is not touched (RBC-128)."""
+
+    repo = _write_bump_repo(tmp_path)
+    before = (repo / "README.md").read_text(encoding="utf-8")
+
+    second = _run_bump_script(repo, "--bump", "build")
+    assert second.returncode == 0, second.stderr
+    assert "9.8.7 -> 9.8.7+2" in second.stdout
+    assert "README.md" not in second.stdout
+
+    third = _run_bump_script(repo, "--bump", "build")
+    assert third.returncode == 0, third.stderr
+    assert "9.8.7+2 -> 9.8.7+3" in third.stdout
+
+    pyproject = (repo / "application" / "python" / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    assert 'version = "9.8.7+3"' in pyproject
+    assert (repo / "README.md").read_text(encoding="utf-8") == before
+
+
+def test_a_version_bump_drops_the_build_and_names_the_documented_version(
+    tmp_path: Path,
+) -> None:
+    """From 9.8.7+3 a version bump makes 9.8.8, and the documentation's 9.8.7
+    — not 9.8.7+3 — is what it replaces; a build written after a version in
+    a document keeps its version."""
+
+    repo = _write_bump_repo(tmp_path)
+    pyproject = repo / "application" / "python" / "pyproject.toml"
+    pyproject.write_text(
+        pyproject.read_text(encoding="utf-8").replace(
+            'version = "9.8.7"', 'version = "9.8.7+3"'
+        ),
+        encoding="utf-8",
+    )
+    manual = repo / "application" / "python" / "docs" / "installation-manual.md"
+    manual.write_text(
+        manual.read_text(encoding="utf-8")
+        + "\nAn older build: runtime-v9.8.7+2-linux-amd64.tar.gz\n",
+        encoding="utf-8",
+    )
+
+    result = _run_bump_script(repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "9.8.7+3 -> 9.8.8" in result.stdout
+    assert 'version = "9.8.8"' in pyproject.read_text(encoding="utf-8")
+    assert "crystal-lattice-python-runtime-v9.8.8-darwin-arm64.tar.gz" in (
+        repo / "application" / "python" / "README.md"
+    ).read_text(encoding="utf-8")
+    text = manual.read_text(encoding="utf-8")
+    assert "runtime-v9.8.8-linux-amd64" in text
+    assert "runtime-v9.8.7+2-linux-amd64.tar.gz" in text
 
 
 def test_bump_script_rejects_missing_version_line(tmp_path: Path) -> None:

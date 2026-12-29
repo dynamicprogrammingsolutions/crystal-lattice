@@ -34,13 +34,17 @@ const target = path.join(process.cwd(), "src", "content", "releases");
 mkdirSync(target, { recursive: true });
 
 /** The shape `src/content/loadRelease.ts` reads; a document of another shape
- * is refused here rather than breaking pages that expect a file of it. */
+ * is refused here rather than breaking pages that expect a file of it. The
+ * build number (the tool's, from its second build of a version on) is
+ * optional. */
 function isProductRelease(value) {
   if (!value || typeof value !== "object") return false;
   const release = value;
   return (
     typeof release.product === "string" &&
     typeof release.version === "string" &&
+    (release.buildNumber === undefined ||
+      (Number.isInteger(release.buildNumber) && release.buildNumber > 0)) &&
     typeof release.tag === "string" &&
     Array.isArray(release.files) &&
     release.files.every(
@@ -68,7 +72,9 @@ async function fetchDocument(product, prefix) {
   const text = await response.text();
   const document = load(text);
   const accepted =
-    product === "desktop" ? isDesktopRelease(document) : isProductRelease(document);
+    product === "desktop"
+      ? isDesktopRelease(document)
+      : isProductRelease(document);
   if (!accepted) {
     throw new Error(`${url}: not a release document of the expected shape`);
   }
@@ -100,7 +106,9 @@ for (const [product, prefix] of Object.entries(DOCUMENTS)) {
   try {
     const { text } = await fetchDocument(product, prefix);
     writeFileSync(file, text);
-    console.log(`fetch-releases: ${product}: ${path.relative(process.cwd(), file)} from ${base}/${prefix}`);
+    console.log(
+      `fetch-releases: ${product}: ${path.relative(process.cwd(), file)} from ${base}/${prefix}`,
+    );
   } catch (error) {
     if (strict) {
       console.error(`fetch-releases: ${error.message}`);

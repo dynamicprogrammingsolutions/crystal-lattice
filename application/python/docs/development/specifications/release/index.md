@@ -32,7 +32,7 @@ This specification has three layers:
 | Group | How it applies to the tool |
 | --- | --- |
 | The steps | `cli:release:plan`, `cli:release:build` and `cli:release:publish` run `plan`, `run` and `release` of `application/python/scripts/release_cli.py`; `cli:release:current` runs `current`. Each ends with one line of JSON. |
-| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`, a Windows target's `setup.exe` beside its archive; the build workflow writes `tests.json` after its test job passed. `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
+| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`, a Windows target's `setup.exe` beside its archive. (Until 2026-12-29 the build workflow also ran the repository's tests and wrote `tests.json`; a build runs none now, D-79-1: the push ran them.) `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
 | The release | The tag `crystal-lattice-cli-v<version>` starts "Release crystal-lattice-cli": the six archives and the two Windows installers are taken from the store, verified, given the GitHub Release, and published by `deploy/aws-cli-downloads/publish-assets.sh` with the two one-line installers and `latest.txt`. |
 | Current | `latest.txt` on the download domain. `publish` moves it unless `--no-current`; `cli:release:current -- --version <version>` moves it later and uploads nothing but the marker. |
 | A rehearsal | `--profile test` addresses the testing domain; `--draft` stops after the draft GitHub Release. |
@@ -59,13 +59,15 @@ This specification has three layers:
 (`build` in npm), `release` (`publish` in npm) and `current`. The rest is
 what the workflows and the machines run, and is not in the procedure:
 `build` (one archive), `store put|get|status|tests`, `targets`, `status`,
-and `publish-from-store` (what the release workflow runs for a tag).
+`publish-from-store` (what the release workflow runs for a tag) and `site`
+(the website's document, from the released commit's records).
 
-**What `plan` checks.** The store (the six archives, the two Windows installers and the tests record),
+**What `plan` checks.** The store (the six archives and the two Windows installers),
 the tag on the origin (free, naming this commit, or another), the version on
 the download domain (published, current, a newer one current), and, for what
-is left to build, whether this machine has `uv` for the local targets and
-whether the machine of Windows ARM64 is named and answers over SSH. The
+is left to build, whether this machine has `uv` and the release key for
+the local Mac targets, and whether the machine of Windows ARM64 is named
+(from `cli-release.env` or `--machine`) and answers over SSH. The
 first three that block stop `release` too, with the same words.
 
 **Scenarios a form must pass.** The extracted-archive smoke everywhere; the
@@ -79,6 +81,10 @@ on Windows. They run where the archive was built, through
   until an EC2 Mac is set up (D-70-2).
 - Windows ARM64 is built on the Windows machine, named by the environment
   (`machine`; D-70-9).
+- The version carries its build, `X.Y.Z+N` (D-78-1): a minor adjustment is
+  the next build of the version, not a new version; `--target` selects what
+  a build builds (D-78-2); the release environment is one file per program
+  under `~/.config/crystal-lattice` (D-78-3).
 - The tool's `container` environment is built (Q-70-3, 2026-12-28), as
   the template for the other products: the shared image helpers are
   `scripts/build_container.py`, and the application's build uses them too.
