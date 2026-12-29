@@ -6,8 +6,8 @@ usage() {
 Deploy the Bridge service to a remote single-node Docker host.
 
 npm run deploy:bridge builds and redeploys the bridge.
-npm run deploy:authentik updates only the two managed Authentik blueprints.
-Both load .crystal/bridge-deploy.env from the checkout.
+npm run deploy:authentik updates the configured base or portal-enabled profile.
+Both load ~/.config/crystal-lattice/bridge-deploy.env (or XDG_CONFIG_HOME).
 Direct invocations can also supply settings through the environment.
 
 Required environment:
@@ -50,11 +50,6 @@ Example:
 USAGE
 }
 
-use_local_config=0
-if [[ "${1:-}" == "--local-config" ]]; then
-  use_local_config=1
-  shift
-fi
 target=bridge
 if [[ "${1:-}" == "--authentik" ]]; then
   target=authentik
@@ -70,26 +65,6 @@ if [[ $# -gt 0 ]]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-if [[ "$use_local_config" == 1 ]]; then
-  config="$repo_root/.crystal/bridge-deploy.env"
-  if [[ ! -f "$config" ]]; then
-    echo 'Missing .crystal/bridge-deploy.env. Copy bridge-elixir/deploy/remote-docker/configured.env.example there and configure your SSH target and Compose paths.' >&2
-    exit 2
-  fi
-  unset BRIDGE_REMOTE
-  if [[ "$target" == authentik ]]; then
-    unset BRIDGE_REMOTE_DIR BRIDGE_REMOTE_ENV_FILE BRIDGE_COMPOSE_PROJECT BRIDGE_COMPOSE_FILE BRIDGE_COMPOSE_OVERRIDE BRIDGE_PUBLIC_URL
-  fi
-  set -a
-  # shellcheck source=/dev/null
-  source "$config"
-  set +a
-  if [[ -z "${BRIDGE_REMOTE:-}" ]]; then
-    echo 'Set BRIDGE_REMOTE in .crystal/bridge-deploy.env before deploying.' >&2
-    exit 2
-  fi
-fi
-
 if [[ "$target" == authentik || -n "${BRIDGE_REMOTE_ENV_FILE:-}" ]]; then
   exec bash "$(dirname "${BASH_SOURCE[0]}")/sync-compose.sh" "$target"
 fi

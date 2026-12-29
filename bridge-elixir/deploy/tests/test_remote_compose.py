@@ -29,6 +29,8 @@ def deployment(tmp_path):
     scripts.mkdir(parents=True)
     for name in ("deploy.sh", "sync-compose.sh"):
         shutil.copyfile(DEPLOY / name, scripts / name)
+    (repo / "scripts").mkdir()
+    shutil.copyfile(DEPLOY.parents[2] / "scripts/deploy.sh", repo / "scripts/deploy.sh")
     scripts_map = json.loads((DEPLOY.parents[2] / "package.json").read_text())["scripts"]
     (repo / "package.json").write_text(json.dumps({"scripts": scripts_map}))
     blueprints = repo / "bridge-elixir/deploy/authentik/blueprints"
@@ -38,7 +40,7 @@ def deployment(tmp_path):
     (repo / "bridge-elixir/compose.yml").write_text("services: {}\n")
     (repo / "bridge-elixir/source.txt").write_text("committed")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "bridge-elixir"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=Fixture", "-c",
          "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"],
@@ -106,6 +108,7 @@ else:
         "BRIDGE_REMOTE_ENV_FILE": str(runtime),
         "BRIDGE_PUBLIC_URL": "https://bridge.example.invalid",
         "COMMAND_LOG": str(tmp_path / "commands.jsonl"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
     }
     # Do not let a developer's deployment settings escape into the fixture.
     for name in ("BRIDGE_COMPOSE_OVERRIDE", "SSH_OPTS", "RSYNC_OPTS"):
@@ -189,10 +192,10 @@ def test_unknown_option_cannot_accidentally_deploy(deployment):
     assert not (remote / "source").exists()
 
 
-def test_npm_loads_checkout_configuration(deployment):
+def test_npm_loads_user_configuration(deployment):
     run, env, remote = deployment
-    settings = Path(env["CHECKOUT"]) / ".crystal/bridge-deploy.env"
-    settings.parent.mkdir()
+    settings = Path(env["XDG_CONFIG_HOME"]) / "crystal-lattice/bridge-deploy.env"
+    settings.parent.mkdir(parents=True)
     bridge_vars = {key: value for key, value in env.items() if key.startswith("BRIDGE_")}
     settings.write_text("".join(f"{key}={shlex.quote(value)}\n" for key, value in bridge_vars.items()))
 
@@ -205,26 +208,26 @@ def test_npm_loads_checkout_configuration(deployment):
     assert not (remote / "source/.crystal").exists()
 
 
-def test_npm_requires_checkout_configuration_even_with_inherited_target(deployment):
+def test_npm_requires_user_configuration_even_with_inherited_target(deployment):
     run, _, remote = deployment
 
     result = run(npm=True)
 
     assert result.returncode == 2
-    assert "Missing .crystal/bridge-deploy.env" in result.stderr
+    assert "Missing deployment configuration:" in result.stderr
     assert not (remote / "source").exists()
 
 
-def test_npm_does_not_inherit_target_when_checkout_config_has_no_target(deployment):
+def test_npm_does_not_inherit_target_when_user_config_has_no_target(deployment):
     run, env, remote = deployment
-    settings = Path(env["CHECKOUT"]) / ".crystal/bridge-deploy.env"
-    settings.parent.mkdir()
+    settings = Path(env["XDG_CONFIG_HOME"]) / "crystal-lattice/bridge-deploy.env"
+    settings.parent.mkdir(parents=True)
     settings.write_text("# Configure target before deploying\n")
 
     result = run(npm=True)
 
     assert result.returncode == 2
-    assert "Set BRIDGE_REMOTE in .crystal/bridge-deploy.env" in result.stderr
+    assert "Set BRIDGE_REMOTE in " in result.stderr
     assert not (remote / "source").exists()
 
 
@@ -232,8 +235,8 @@ def test_npm_does_not_inherit_target_when_checkout_config_has_no_target(deployme
 def prepared(deployment):
     run, env, remote = deployment
     checkout = Path(env["CHECKOUT"])
-    settings = checkout / ".crystal/bridge-deploy.env"
-    settings.parent.mkdir()
+    settings = Path(env["XDG_CONFIG_HOME"]) / "crystal-lattice/bridge-deploy.env"
+    settings.parent.mkdir(parents=True)
     override = remote / "site settings.yml"
     override.write_text("services: {}\n")
     keys = (
@@ -247,6 +250,7 @@ def prepared(deployment):
     settings.write_text(
         "".join(f"{key}={shlex.quote(env[key])}\n" for key in keys)
         + f"BRIDGE_COMPOSE_OVERRIDE={shlex.quote(str(override))}\n"
+        + "BRIDGE_AUTHENTIK_PROFILE=base\n"
     )
     live = remote / "source/deploy/authentik/blueprints"
     live.mkdir(parents=True)
@@ -322,7 +326,7 @@ def test_authentik_update_backs_up_only_managed_files_and_checks_application(pre
 def test_authentik_refuses_unprepared_or_unsafe_updates(prepared, kind):
     run, env, remote, live = prepared
     checkout = Path(env["CHECKOUT"])
-    settings = checkout / ".crystal/bridge-deploy.env"
+    settings = Path(env["XDG_CONFIG_HOME"]) / "crystal-lattice/bridge-deploy.env"
     if kind == "missing":
         settings.unlink()
     if kind == "unowned":

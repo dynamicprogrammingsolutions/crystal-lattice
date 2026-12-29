@@ -257,9 +257,12 @@ their URLs and expiry.
 3. After verification `complete.expr` checks the restored flow token, target,
    reservation and address under a row lock. The verified recipient can choose
    a password or, when enabled, an Apple or Google identity. The password
-   form pairs its `new-password` inputs with a read-only `autocomplete="username"`
-   input containing the assigned alias or verified email. Only the reservation
-   determines the account that receives the password. Recheck any
+   flow collects display name on a separate profile page and retains it in the
+   server-side enrollment plan. The credentials page contains only the read-only
+   `autocomplete="username"` input and both `new-password` fields, in that order.
+   Use `type="email"` for a verified email and `type="text"` for an assigned
+   username. Only the reservation determines the account that
+   receives the password. Recheck any
    assigned username and preserve it on activation. Otherwise generate an
    internal identifier. Bind the provider
    callback to that reservation, confirm the address and reject existing

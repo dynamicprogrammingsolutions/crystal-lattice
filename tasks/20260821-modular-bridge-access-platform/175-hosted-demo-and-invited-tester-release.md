@@ -96,6 +96,11 @@ allowances, quotas, billing, and push delivery are outside this task.
 - [x] **12.6b** — All new registrations require a verified email. Preserve
   the invited username when supplied. Email invitations and open registration
   require no username selection. Preserve approval and membership boundaries.
+- [ ] **12.7 registration follow-up** — Password registration collects display
+  name on a separate page. The final credentials page contains only the verified
+  email or assigned username, password and password confirmation. Safari and
+  Chrome on iOS save/fill the correct login without inserting it as display name.
+  Preserve verified enrollment, invitation ownership and access boundaries.
 
 - [x] **12.6c** — Recover from expired registration links and interrupted
   provider enrollment without transferring an invitation or bypassing verification.
@@ -241,6 +246,15 @@ grant adapter is required by the selected milestone.
 
 ## Resolved requirement decisions
 
+- On December 29, 2026 the owner selected comparison variant B: a separate
+  display-name page followed by credentials only. All comparison variants worked
+  in iPhone Safari, but iOS Chrome put the username into the display-name field
+  in A and Alias. This replaces the earlier same-page reorder proposal.
+  The owner approved execution of the narrowed follow-up on December 29, 2026.
+  Hosted activation still requires the exact-command confirmation.
+- Use direct merges through local worktrees; no pull request is requested.
+  Personal workspace restarts remain outside the rollout. Preserve earlier
+  completed stages and their evidence.
 - On December 14, 2026 the owner accepted 12.2a, 12.2b and 12.4 on Desktop
   and iOS. Physical Android acceptance, including hosted social login, moved
   to `tasks/20260821-modular-bridge-access-platform/178-android-login-acceptance.md`.
@@ -1150,22 +1164,39 @@ under [Stage C](#stage-c--deployment-acceptance).
        deployment results before owner release approval. Task 177 owns hosted
        administration, invitation UX and mail. Push remains in task 176.
 
-       Finish Safari password saving on the final password-enrollment page.
-       Show the verified email for email invitations and open registration, or
-       the assigned username for username invitations, as the read-only sign-in
-       identifier with `autocomplete="username"`. Keep the display name distinct
-       and the two password fields marked `new-password`. Derive the enrolled
-       identity from the verified server-side reservation. Cover the three paths
-       in the browser integration suite and verify that the generated password
-       is offered with the correct identifier on a later sign-in in Safari.
+       **Registration follow-up — Approved December 29, 2026.** For password
+       registration, collect display name on its own page after email verification
+       and the method choice, before credentials. The last page contains only the
+       read-only verified email or assigned username (`autocomplete="username"`),
+       Password and Confirm password (`new-password`). Use an email input for
+       verified email and a text input for an assigned username. Retain the
+       validated display name in the enrollment session until final activation;
+       derive identity from the verified reservation, never from the hint field.
+       Keep password assignment and account activation in the existing final
+       transaction. Password fallback after provider cancellation uses the same
+       two-page path. Preserve the existing social enrollment form.
 
-       Integrate the task changes with current `develop`, verify them, then
-       promote through `develop` to `main` and verify the pushed revisions and
-       CI. Compare each hosted component with the tested release and deploy
-       outstanding changes. Check issuer discovery, portal access and the
-       deployed credentials form. Existing personal workspace restarts are
-       outside the owner’s requested rollout. Record the results against the
-       credential requirement and final release checklist.
+       Extend the existing disposable Authentik integration suite to prove this
+       page transition, preserved display name and credentials form for email
+       invitations, username invitations and open registration. Exercise password
+       mismatch/retry, interrupted enrollment and provider-to-password recovery
+       through its existing cases. Use the existing social-enabled/disabled runs
+       rather than separate test projects for each assertion. No repeat AWS
+       deployment matrix, application rebuild or local Safari comparison is
+       needed for this identity-profile change.
+
+       Reconcile with current main and develop while preserving unrelated edits.
+       Commit the scoped correction and merge it into both branches through local
+       worktrees. Do not promote develop's unrelated pending features as part of
+       this fix. Push and verify CI. Review the current release guidance before
+       deployment; this is a hosted identity-profile update, without packaged
+       product version changes or publication. Prepare a database backup, show
+       the exact activation command, and obtain the required live-change
+       confirmation. Apply the reviewed profile and check hosted flows and
+       service health. The owner's final checkpoint is Safari and Chrome on
+       iPhone: save and reuse credentials with the right identifier and retain
+       the entered display name. Then reconcile evidence and finish release
+       sign-off. Existing personal workspace restarts are outside the rollout.
 
 Stage C remediation and the isolated rerun proceed alongside Stage E. See
 [December 14 run handoff](#stage-c-rerun--december-14-2026). Production changes
@@ -1929,9 +1960,16 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.7 · Documentation.** Review public support and recovery guidance.
 - [x] **12.7 · Hosted update.** Owner activated the bridge. Applied the issuer
   update and [verified the deployment](#step-127--hosted-deployment-and-phone-preparation).
-- [x] **12.7 · Safari password saving.** Implement the credential-form correction and verify all three enrollment paths.
-- [ ] **12.7 · Release branches and deployment.** Merge and push `develop` and `main`, verify CI and deploy outstanding hosted changes.
-- [ ] **12.7 · Human test · Safari Passwords.** Generate and save a password on the deployed form. Verify the saved identifier and use AutoFill on the next sign-in.
+- [x] **12.7 · Initial password form.** Added the identifier and verified enrollment. Safari saved a blank username at the owner checkpoint.
+- [x] **12.7 · Reordered-form experiment.** Implemented and tested adjacent fields locally. Preserved as investigation evidence; superseded by the selected two-page flow.
+- [x] **12.7 · Human test · Local iPhone comparison.** Owner confirmed Safari worked and Chrome misfilled Display name in A and Alias. Selected B with display name on its own page.
+- [x] **12.7 · Registration follow-up implementation.** Separate display name from credentials, including provider cancellation/password fallback, and run existing integration coverage.
+- [ ] **12.7 · Registration follow-up merges.** Commit, merge into develop and main using local worktrees, push and verify CI.
+- [ ] **12.7 · Required approval · identity deployment.** Present the exact hosted activation command and obtain confirmation after preparing the backup.
+- [ ] **12.7 · Publish the accepted correction.** Apply the reviewed identity profile and verify the hosted form and services.
+- [x] **12.7 · Release branches.** Pushed `2413798fe` to `develop` and `main`. Public CI passed on both.
+- [x] **12.7 · Initial identity update.** Applied `2413798fe` and verified the hosted form.
+- [ ] **12.7 · Human test · iPhone Safari and Chrome.** On the deployed two-page flow, enter display name, save the password with the correct identifier, sign in with AutoFill and verify that the display name was preserved.
 - [x] **12.7 · Human test · invitations.** Follow the [acceptance instructions](#step-127-human-acceptance). Create an email invitation, copy the
   link before sending and confirm the message uses that link. Create a username
   invitation, copy the link and verify the recipient can enroll with a verified
@@ -5051,3 +5089,94 @@ The owner's Safari Passwords check remains open until the hosted update.
 
 Closed the credential-handling requirement against the December 26 regression
 evidence and December 27 hosted deployment and log sampling recorded above.
+
+The password-only integration run also passed from an isolated release snapshot.
+Both disposable projects were removed. The fix is commit `501cc33c9`, promoted
+to `develop` and `main` at `2413798fe`. Public CI passed all four jobs on each
+branch (develop run `52178649325`, main run `52179250887`). The authenticated
+portal and relay release comparison identified only the enrollment blueprint
+for deployment. The hosted database backup and previous revision were verified
+before requesting confirmation to activate the identity release.
+
+Activated `2413798fe` using the hosted identity release command. Both issuer
+containers became healthy. The relay, portal and database retained their
+container IDs. Checked the active enrollment blueprint on both the invitation
+and open-registration flows. The hosted prompt generated the expected read-only
+username AutoFill field for a verified email and an assigned username using
+in-memory test identities. Both public issuers and key sets, portal session
+endpoint, admin sign-in and registration redirects passed. Actual password
+saving and subsequent AutoFill in Safari await the owner’s check. Use a normal
+Safari window with password saving enabled and a fresh invitation, choose a
+display name different from the login, save Safari’s generated password, then
+sign out and use it to sign back in to the bridge portal.
+
+### Step 12.7 · Safari comparison · December 28, 2026
+
+The owner reported that Safari saved a generated password without an identifier
+on `2413798fe`. The display name still separated the read-only identifier from
+the password. The revised blueprint gives the password flow its own Display name
+prompt, orders the identifier immediately before Password, and uses an email or
+text input according to the invitation. The verified reservation still controls
+the new account. No change was made to the social enrollment form.
+
+Both disposable Authentik runs passed using a clean snapshot with the revised
+blueprint and browser test. The tests checked the input types, address or alias,
+DOM order, keyboard focus immediately before Password, enrollment and sign-in.
+A separate local WebKit comparison using sanitized rendered forms passed the
+navigation and focus checks. This comparison checks the saved identifier with
+ordinary Safari and Apple Passwords. It does not create accounts or check a
+password against a server. Start with the reordered fields, then try credentials
+alone and an editable identifier only if necessary. The local result and the
+later hosted Safari test remain open. No revised deployment has been made.
+
+### Step 12.7 · Safari comparison on iPhone
+
+On December 29 the owner reported that none of the Mac comparison forms
+triggered generation or saving. That result cannot distinguish the proposed
+field arrangements. All variants used a shadow root and canceled native
+submission. The original hosted page did trigger saving with a blank username.
+
+For iPhone, first try the plain HTML control with an editable email, native
+submission and a redirect. It removes all form data before transmission. If
+Safari recognizes it, compare A (reordered Authentik markup), then D (same
+ordering with native HTML and submission) if A fails. WebKit exercised the
+navigation and both control forms sent empty requests. No Apple Passwords
+result has been confirmed for these tests. If even the control fails, move
+the next comparison to a trusted test hostname before judging field order.
+
+### Step 12.7 · Selected registration follow-up on December 29, 2026
+
+The owner confirmed that the iPhone Safari comparison worked for all variants.
+Chrome on iOS filled Display name with the username in A and Alias. Selected B
+therefore keeps the final credentials form free of the display-name field, with
+profile information collected on a preceding page. The prior same-page changes
+are local experiments; do not deploy them as the selected correction. The owner
+requested a short implementation/merge/deployment sequence and direct local
+worktree merges. The draft above records that follow-up. Previous hosted
+revision `2413798fe` and all earlier acceptance remain unchanged.
+
+### Step 12.7 · Two-page registration implementation · December 29, 2026
+
+The approved flow now asks for Display name on a dedicated profile page, then
+shows only the read-only verified identifier and two new-password inputs.
+Password completion takes the retained display name from the server-side flow
+plan; identity, eligibility and activation still come from the verified
+reservation and final transaction. Provider cancellation/password fallback
+includes the same profile step. Social enrollment keeps its existing form.
+
+Both disposable Authentik suites passed. The password-only run exercised fresh
+setup. The social-enabled run first installed the deployed `2413798fe`
+enrollment blueprint, then applied the revised blueprint through Authentik's
+production importer before exercising the suite. Evidence includes all three
+registration paths, preserved names, mismatch/retry, interrupted enrollment,
+social cancellation/password fallback, Apple/Google enrollment, subsequent
+password login and authenticated access isolation. The Compose credential
+boundary checks passed with their gate enabled (13 tests). The deployment
+command/configuration changes passed 35 focused tests against their staged
+commit; ShellCheck and workflow validation also passed.
+
+The new root `npm run deploy:authentik -- --sha <commit>` loads user configuration
+and updates the selected base or portal-enabled identity profile. This change
+needs no CLI/Manage release, mobile/desktop rebuild or bridge runtime update.
+Commit/merge and CI verification precede the separately confirmed hosted
+activation. The real Safari/Chrome save-and-AutoFill check remains open.

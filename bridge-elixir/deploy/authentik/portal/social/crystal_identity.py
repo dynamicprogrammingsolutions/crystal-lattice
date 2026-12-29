@@ -405,6 +405,7 @@ def retry_method(request, prior, provider, reason):
     c["prompt_data"] = {"method_notice": message}
     plan = FlowPlan(flow_pk=prior.flow_pk, context=c)
     stage(plan, PromptStage, "crystal-admin-retry-method")
+    stage(plan, PromptStage, "crystal-admin-password-profile")
     stage(plan, PromptStage, "crystal-admin-verified-credentials")
     stage(plan, RedirectStage, destination)
     request.session[SESSION_KEY_PLAN] = plan

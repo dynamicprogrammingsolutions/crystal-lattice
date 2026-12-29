@@ -501,8 +501,10 @@ def registration_recovery(browser, root, issuer, admin, inbox, password):
     assert not current["is_active"] and not current["groups"]
     page.get_by_text("Email and password", exact=True).first.click()
     page.locator("button[type=submit]:visible").click()
+    from portal_login import finish_profile, check_password_account
+    finish_profile(page, "Retry")
+    check_password_account(page, address)
     for key, value in [
-        ("name", "Retry"),
         ("password", password),
         ("password_repeat", password),
     ]:
