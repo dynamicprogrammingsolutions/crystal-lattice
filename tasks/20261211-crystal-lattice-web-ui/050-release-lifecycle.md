@@ -1,5 +1,13 @@
 # Release lifecycle for the three shells
 
+Update 2026-12-29: the repository has a release pattern now,
+`docs/development/specifications/release/`, with the tool and Crystal
+Lattice Manage on it. This plan is rewritten on that pattern when its
+turn comes: the Electron application and the VS Code extension as products
+with `<product>:release:…` commands, presets, a store, and a tag; the web
+application as a site under `REL-036`, deployed automatically from `main`.
+See the note of 2026-12-29 in `040-web-connections-and-delivery.md`.
+
 Give the Web app, the Electron desktop app, and the VS Code extension a
 complete release lifecycle that follows the repository's existing
 conventions: verify, build a reviewable candidate, review, then publish in a

@@ -685,6 +685,197 @@ say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
 
+### 2026-12-29: the later commits on develop, and a defect of this task found by them
+
+**Asked by the user:** to check the later commits on `develop` that concern
+releases and deployments, and what they change here. Read, then one defect
+of this task's own fixed and landed.
+
+**The defect.** The first run of the static-sites workflow on `main` with
+this branch's change (run 52606444453, started by another's push) failed at
+"Build Web App", and with it the production deployment of the site and the
+documentation. The cause is older than the workflow: two directories of
+this task's sources sat under names the repository ignores, `build/` and
+`parts/`, so git never held them. `web/crystal-lattice-web/build/` (the
+page's content security policy and its test) and
+`packages/frontend-web-ui/src/markdown/parts/` (four files of the Markdown
+renderer, which the package's index, its renderer, and its tests import) were
+on this machine only. From a fresh checkout the shared UI package, the web
+app, and the shells built on them could not be built on `develop` or `main`
+since the merge of 2026-12-26. No local check could see it, and the public
+CI tests the SDK, the React bindings, and the RN components, not the UI
+package.
+
+**The fix** (`4bbbc1cdc`, `13b2b5a7f`, the merge `29dcf4edf` of the 46 new
+commits). The directories are `web/crystal-lattice-web/plugins/` and
+`packages/frontend-web-ui/src/markdown/elements/`, and are committed; the
+lines that named them follow. The application is built and deployed by a
+job of its own, `Build and Deploy Web App`, which runs once the repository
+variable `APP_BUCKET` is set; the site's job is as it was. The workflow
+validator admits the job (`scripts/check_github_actions_security.py`). The
+shipped bundle is built anew. **Proven from a checkout that never saw this
+machine** (a detached worktree, `npm ci`, nothing else): SDK 531, the UI
+package 176, the web app 18 and its build, Electron 18, VS Code 106, the
+types of the four; the SDK's type errors in test files as before. The
+deployment-command and task-file tests: 33. Landed on `develop` and on
+`main`, both at `13b2b5a7f`. The workflow's next run on `main` (head
+`13b2b5a7f`) succeeded: the site and the documentation deployed, staging
+deployed, the application's job skipped. Public CI is green on both.
+
+**What the new commits establish** (`docs/development/specifications/release/`,
+written by `tasks/20261224-release-builds-by-commit.md`):
+
+- A product releases with three commands at the repository root,
+  `<product>:release:plan`, `build`, `publish`, and `:current` as the switch
+  (`REL-023`). A build is of a commit and is stored; nothing builds on a
+  push (`REL-012`); the tag is the release's only trigger, and a release
+  waits for no approval (`REL-014`). A version is declared in one place and
+  bumped with one script (`REL-037`).
+- **The site has its own rule** (`REL-036`): the site and the documentation
+  deploy automatically from `main`, to staging and to production, without an
+  approval, and can be published from any branch. A product's release ends
+  with the website naming the version (`REL-035`): the release publishes
+  the website's release documents to the download domain and starts the
+  website's deployment on `main` when they changed.
+- The tool and Crystal Lattice Manage are on the pattern; "Desktop, Mobile
+  and the Website wait" for their own tasks (`D-72-6`).
+- `main` and `develop` are kept equal; both hold this branch's commits.
+- Deployment is unified: `npm run deploy:bridge`, `deploy:authentik`,
+  `deploy:portal`, `deploy:cloud` at the root, each a Python entry point
+  reading its settings from `~/.config/crystal-lattice/` (no checkout-local
+  configuration); `-- --check` validates the settings and prints the target,
+  the revision, and the scope without contacting the server, `-- --sha`
+  deploys a committed revision. The sign-in platform's remaining commits
+  landed on `develop` too; its request-header policy and this branch's
+  `idempotency-key` allowance are both in the bridge's router.
+
+**What this changes here.**
+
+1. **The web application is a site under `REL-036`, not a released product.**
+   It deploys automatically from `main` through the static-sites workflow,
+   and each release of another product deploys it again from `main` with the
+   website. There is no tag and no version of its own; the commit it was
+   deployed from is its identity. So the first release needs no command by
+   hand: once the stack exists and the repository names the bucket, a run of
+   the workflow on `main` publishes it. `sync-app.sh` stays as the manual
+   path the README documents.
+2. **The hosted bridge is deployed from any checkout**, this one included,
+   with `npm run deploy:bridge` and `npm run deploy:authentik`; both pass
+   `--check` on this machine. It no longer runs from the main checkout.
+3. **`050` rewrites its plan on the pattern** when its turn comes: the
+   Electron application and the VS Code extension take
+   `<product>:release:…` scripts, presets, a store, a tag, and a publication
+   target (the Marketplace is a store channel, `REL-033`); their product
+   names are a decision. The Web part of `050` is what this record says in
+   item 1.
+4. **Not covered by the public CI:** the UI package's tests, the web app's
+   build, and the two shells' type checks. A check for sources under ignored
+   names would have caught the defect. Both belong with `050`'s shared
+   verification, unless the user wants them sooner.
+
+### 2026-12-26: the merge, the third site, and the landing on develop
+
+**Done, on the user's "You can proceed" (2026-12-26).** Steps 1 to 3 of the
+list above.
+
+1. **The merge** (`cecd47d8c`): 94 commits of `develop` into the task branch.
+   The eight conflicts were settled as follows. The four bridge-connectivity
+   specifications and the site's navigation: develop's condensed text with
+   this branch's additions put back where they belong. The requirement row
+   this branch had numbered `BRG-028` is not kept: develop gives that number
+   to hosted administration (its "Related requirement owners" table), and a
+   pointer to `WUI-010` to `WUI-014` stands in its place; the note of
+   2026-12-23 that cites `BRG-028` is history. `package.json` and its lock:
+   the union, the lock reconciled by `npm install`. The bridge transport:
+   the shared fetch helper, now calling the global fetch on the global
+   object, which develop's own test asks.
+2. **Found by the merge, and fixed in it.** This branch's five packages
+   pinned React `19.2.3` where the root had moved to `19.3.1`, so the merged
+   tree carried two Reacts and the UI package's tests lost their hooks
+   (84 failures); the pins follow the repository's (`19.3.1`, types
+   `^19.3.4` and `^19.3.0`), and one React is in the tree. The editor's task
+   file broke develop's new rule that every task runs a root npm script
+   (`application/python/tests/test_repo_run_script.py`): the six tasks of
+   the extension run root scripts now, a shell task runs a script, a
+   compound task is gone, and a task that was twice in the file (this
+   branch's own slip) is once. The shipped bundle inside the command-line
+   tool is built anew. One test of the host service annotated its redirect
+   with the core's wider type; corrected.
+3. **Verified on the merged tree.** SDK 531 tests; the UI package 176, the
+   Web app 18, Electron 18, VS Code 106; types and lint of the four packages;
+   the bridge's 89 tests; core Python 728 passed; application Python 1170
+   passed and the 2 that failed are the task file's, green after the fix;
+   the docs site built; `web:bundle:check` passes; Electron's end-to-end 2
+   of 2, VS Code's 4 of 5 on a run that shared the machine with two other
+   suites, the fifth green alone, and its wait made longer where the page
+   comes from a development server (`c5b3d3cb6`). The SDK's `tsc --noEmit`
+   shows 62 errors, all in test files, all of one kind (a vitest mock against
+   the transport's generic signature), in develop's own test files alike,
+   with a TypeScript setup identical to develop's: not this merge's, and
+   not a gate anywhere.
+4. **The third site** (`980e7ff3b`, `afd2d0d16`): in `static-sites.yaml` the
+   application's bucket, its access control, a distribution where a missing
+   object answers with the page, its records, and outputs; its certificate
+   is its own. The scripts take `--app-domain`, print the app's outputs,
+   empty its bucket on teardown; `sync-app.sh` states each file's type;
+   the workflow's role reaches the new bucket and distribution; the
+   variables gain `APP_BUCKET`, `APP_CLOUDFRONT_DISTRIBUTION_ID`, and
+   `WEB_APP_BRIDGE_URL`; the workflow builds the application for that bridge
+   and deploys it with the other two sites; the README says all of it.
+5. **The blueprint** (`44e016fd5`): `https://app.crystallattice.dev/sign-in`
+   is among the registered addresses, so a deployment that takes the managed
+   blueprints registers it; no one-off call to the provider is needed.
+6. **Landed on `develop`** by three fast-forward pushes after a fetch each
+   time: `origin/develop` is `44e016fd5`. `main` is not touched; it was equal
+   to `develop` before and is 68 commits behind it now. The main checkout's
+   `develop` is refreshed to the same commit; its one uncommitted file is
+   untouched, and its installed dependencies are behind its sources.
+7. **`internal/`:** the user's two notes are committed as `b2dca8f` (a
+   backup row, and the routing rules lost on December 24); nothing is pushed
+   (14 commits are unpushed there).
+
+**Two things found, against what was told.**
+
+- **The workflow's production job deploys from `main` only:** the
+  `production-sites` environment has a branch policy and the user as a
+  required reviewer (`deploy/aws-static-sites/README.md`, and the
+  environment's rules read through the GitHub API). A dispatch from
+  `develop` cannot publish. So the first release is published by the
+  stack's own commands from `develop`'s content, and the workflow takes
+  over when `main` has the change.
+- **A name added to the certificate replaces it.** The first change set
+  showed the update replacing the certificate of the two live sites (a new
+  one for three names, the old one deleted). The application has a
+  certificate of its own now, and the second change set is seven additions
+  and nothing else.
+
+**The exact change, as AWS states it** (change set `web-app-site-20261226-b`
+on `crystal-lattice-static-sites-prod`, `CREATE_COMPLETE`, not executed; the
+first change set is deleted): Add `AppBucket`, `AppBucketPolicy`,
+`AppOriginAccessControl`, `AppCertificate`, `AppDistribution`,
+`AppAliasRecord`, `AppAliasIpv6Record`. No modification, no replacement. The
+stack's deployed template matched the repository's before this (its
+description apart), so the two live sites are not updated.
+
+**What waits for the user's go.**
+
+- Execute that change set; then the role (`create-github-oidc-role.sh
+  --profile prod`) and the variables (`configure-github-actions-vars.sh
+  --profile prod`, with the Umami values it asks for read back from the
+  repository's variables), then the first publish: `web:build` for
+  `https://bridgedemo.crystallattice.dev` and `sync-app.sh`.
+- The hosted bridge: `npm run deploy:bridge` and `npm run deploy:authentik`
+  from the main checkout (which holds the ignored
+  `.crystal/bridge-deploy.env`), bringing `develop`'s bridge (the header
+  allowance) and the managed blueprints (the new address) to the demo. The
+  bridge there reports itself healthy with three servers; which revision it
+  runs is not said by its health.
+- By hand: the sign-in on `https://app.crystallattice.dev`.
+
+**Not refreshed:** the sign-in worktree (110 commits behind `develop`) and
+  the first-run worktree (139 behind). They are being worked in by others;
+  refreshing them waits for the user's word.
+
 ### 2026-12-26: the delivery on the subdomain: the user's green lights, and the state found
 
 **The decisions, as the user left them.** Decision 1 of the list summarized
