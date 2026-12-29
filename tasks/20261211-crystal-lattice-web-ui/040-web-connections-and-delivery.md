@@ -24,8 +24,11 @@ the app from the local server, and delivery of the published static bundle.
   own origin and open the browser, the page connects to that server by
   itself, and the Web app build ships inside the CLI/application distribution
   so the flag works from an installed CLI that has no Node toolchain.
-- [ ] The published Web app is delivered through the approved delivery option
-  (Q3), and its origin is a registered login redirect target.
+- [x] The published Web app is delivered through the approved delivery option
+  (Q3), and its origin is a registered login redirect target. (2026-12-29:
+  `https://app.crystallattice.dev`, deployed by the workflow from `main`, run
+  52616680900; `https://app.crystallattice.dev/sign-in` accepted by the hosted
+  provider, an address not registered refused.)
 - [x] Each shell offers the connection types that suit it, and says which.
   Web: by its build (2026-12-25); Electron: when its build or environment
   names a bridge (`WUI-016`); VS Code: when its setting
@@ -382,7 +385,7 @@ worktree's bridge; the hosted demo runs the sign-in branch's.
   (not feasible in a plain page: by the user's decision of 2026-12-25,
   "others only where feasible", nothing is built for it); connection types
   configurable per shell
-- [ ] Delivery set up and redirect target registered
+- [x] Delivery set up and redirect target registered (2026-12-29)
 - [ ] Gated bridge-auth suites run with gates enabled
 - [x] Portable and web UI specifications and documentation updated
 
@@ -684,6 +687,62 @@ fault; only a build served by hand did.
 say that the suite builds the page. A build served by hand must be built
 for the environment's bridge (`local_sign_in_suite.build_web_app`), and the
 flow script now refuses one that was not.
+
+### 2026-12-29: the delivery
+
+**On the user's "You can proceed now".** In this order:
+
+1. **The stack.** Change set `web-app-site-20261226-b` executed on
+   `crystal-lattice-static-sites-prod`: `UPDATE_COMPLETE` in seven minutes
+   (20:53 to 21:00 UTC). Seven resources added: the application's bucket,
+   its policy, its access control, its certificate, its distribution, and
+   its two records. Nothing of the two sites that were there changed.
+2. **The workflow's role and variables.** The role
+   `CrystalLatticeStaticSitesGitHubDeployRoleProd` now reaches the
+   application's bucket and may invalidate its distribution (three now). A
+   slip of this branch's was found here and fixed (`85dd46bd4`): the role
+   script looked the bucket up under a name the stack does not print, so
+   its first run changed nothing. The repository variables `APP_BUCKET`,
+   `APP_CLOUDFRONT_DISTRIBUTION_ID`, and
+   `WEB_APP_BRIDGE_URL=https://bridgedemo.crystallattice.dev` are set; the
+   others were re-set to the values they had.
+3. **The hosted bridge**, by `npm run deploy:bridge -- --sha 13b2b5a7f`:
+   built on the application server, the container replaced, healthy; three
+   servers registered again. Its preflight from the application's origin
+   admits `idempotency-key` now, and did not before.
+4. **The hosted blueprints**, by `npm run deploy:authentik -- --sha
+   13b2b5a7f`: verified; the provider forwards an authorization request
+   with `redirect_uri=https://app.crystallattice.dev/sign-in` to its
+   sign-in flow, and refuses `https://app.crystallattice.dev/not-registered`
+   with "Redirect URI Error". **Not done first, as the operations record
+   prescribes:** no backup before the Authentik update, no memory check
+   before the bridge build. Both succeeded; `deployments/bridge/health.sh
+   public` passes. It is recorded so in `internal/`.
+5. **The publication.** The workflow run on `main` by hand (run
+   52616680900, head `fc81af1a1`, the tip then): the site, the
+   documentation, staging, and `Build and Deploy Web App` all succeeded;
+   the application's build ran on a fresh checkout in the pipeline, which is
+   the proof of the fix earlier this day.
+6. **Checked as a visitor gets it.** `/` and `/sign-in` answer 200 with
+   `text/html`; the script `text/javascript; charset=utf-8`, the style
+   sheet, a font `font/woff2`; the security headers of the stack. In a real
+   browser: the app shows "Not connected", the account "Not signed in", and
+   **Sign in**; `/sign-in` is the app; **Sign in** opens
+   `authdemo.crystallattice.dev` with `redirect_uri` the app's, a state and
+   a PKCE challenge, client `crystal-bridge-public`; the provider's page
+   shows username or email, password, Apple, and Google. No console error.
+7. **The operational record** in `internal/`: `b2dca8f` (the user's two
+   notes) and `b0b6f22` (this delivery); nothing pushed by this work.
+
+**Left for the user:** the sign-in with a real account (checkpoint 6). The
+requirement "The published Web app supports bridge login" stays open until
+then: a machine went as far as an account allows. The gated bridge-auth
+suite against the hosted bridge (`integration:bridge:hosted-auth`) was not
+run: it needs private tokens of a real account.
+
+**Not needed after all.** The command by hand (`sync-app.sh`): the release
+pattern deploys the site from `main` without an approval, and the workflow
+did it.
 
 ### 2026-12-29: the later commits on develop, and a defect of this task found by them
 

@@ -101,6 +101,19 @@ file.
 Full detail: `040-web-connections-and-delivery.md`, the notes of 2026-12-26
 on the Electron and the VS Code sign-in.
 
+## 6. `040`, the published app: a sign-in by hand
+
+Open **https://app.crystallattice.dev** in a browser and press **Sign in**.
+Sign in with an account of the hosted provider (username or email, Apple, or
+Google). Expected: the provider returns to the app, the account is shown
+with its servers, one can be connected, and its sessions can be read and a
+new one created. That last part, a write through the hosted bridge, is what
+the bridge's update of December 29 made possible. Everything up to the
+provider's sign-in page is proven by a machine; the sign-in itself needs an
+account, so it is yours.
+
+Detail: the note "2026-12-29: the delivery" in `040-web-connections-and-delivery.md`.
+
 ## Decisions
 
 | Decision | The question | Full detail |
