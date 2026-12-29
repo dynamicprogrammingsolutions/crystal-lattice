@@ -932,6 +932,22 @@ The first release through the new path is the tool's 0.2.5.
   written to `~/.config/crystal-lattice/windows-build.env`; `plan` says the
   machine answers.
 
+- **2026-12-29, evening — four commits had not reached the origin.** The
+  user's `cli:release:build` (from the develop checkout) started the old
+  workflow with its Test job (run 52608200749): the build-number work, the
+  `0.2.7+2` declaration, the stage notes and the tests removal were pushed
+  while the user pushed `main` too, every push was refused as a
+  non-fast-forward, and the "in sync" check printed the origin's hash
+  without comparing it with this branch's head — reported as success four
+  times. Rebased the four commits onto the user's `main` (one conflict:
+  `scripts/release_environment.py`, which the user's other task had taken
+  from this worktree and extended for deployment entry points — theirs kept,
+  a superset), pushed, and verified by content: `origin/main` and
+  `origin/develop` contain this head (`49521e80d`), the develop checkout and
+  the Manage worktree are on it, the workflow there has no Test job and the
+  version is `0.2.7+2`. **Rule for the sync from now on:** a push counts
+  only when `git merge-base --is-ancestor <head> origin/<branch>` says so.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
