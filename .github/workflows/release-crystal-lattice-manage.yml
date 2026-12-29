@@ -55,7 +55,7 @@ jobs:
       # Required only to create or update the GitHub Release.
       contents: write
       # Required only to start the website's deployment once its release
-      # metadata changed.
+      # documents changed.
       actions: write
       # Required only for AWS OIDC in this publication job.
       id-token: write
@@ -113,7 +113,12 @@ jobs:
             "${switches[@]}"
 
       - name: Verify published downloads
-        if: ${{ inputs.draft != true && inputs.current != false }}
+        # A release started by a tag has no inputs: it publishes, verifies and
+        # updates the website. The two options mean something only when the
+        # workflow is started by hand (`inputs` is empty on a push, and an empty
+        # input compared with `!=` skipped these two steps on the first such
+        # release).
+        if: ${{ github.event_name != 'workflow_dispatch' || (inputs.draft != true && inputs.current != false) }}
         env:
           MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
         run: |
@@ -138,33 +143,50 @@ jobs:
             --base-url "$MANAGE_DOWNLOADS_BASE_URL" \
             --version "$version"
 
-      - name: Update the website's release metadata
-        # The website names the released versions from two files. The command
-        # writes them from what the domains serve. When they changed, the
-        # commit goes to the branch the command lives on, and the website's
-        # deployment is started by hand here: a push made with this token
-        # starts no workflow by itself.
-        if: ${{ inputs.draft != true && inputs.current != false }}
+      - name: Publish the website's release documents
+        # The website names the released versions from two documents. The
+        # command writes them from what the domains serve, and they are
+        # published to the download domain, where the website's build fetches
+        # them. Nothing is committed: the rules of the main branch want a pull
+        # request with an approval, which a workflow cannot give itself
+        # (Q-74-1; the user chose the domain, 2026-12-28). When either
+        # document changed, the website's deployment is started here.
+        # A release started by a tag has no inputs: it publishes, verifies and
+        # names the versions for the website. The two options mean something
+        # only when the workflow is started by hand (`inputs` is empty on a
+        # push, and an empty input compared with `!=` skipped these two steps
+        # on the first such release).
+        if: ${{ github.event_name != 'workflow_dispatch' || (inputs.draft != true && inputs.current != false) }}
         env:
+          ALLOW_AWS_DEPLOY: "1"
           GH_TOKEN: ${{ github.token }}
+          CLI_DOWNLOADS_BUCKET: ${{ vars.CLI_DOWNLOADS_BUCKET }}
+          CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID }}
           CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
           MANAGE_DOWNLOADS_BASE_URL: ${{ vars.MANAGE_DOWNLOADS_BASE_URL }}
           STORE_BUCKET: ${{ vars.MANAGE_BUILD_STORE_BUCKET }}
           TARGET_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
         run: |
+          : "${CLI_DOWNLOADS_BUCKET:?CLI_DOWNLOADS_BUCKET repository variable is required}"
+          : "${CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID:?CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID repository variable is required}"
           : "${STORE_BUCKET:?MANAGE_BUILD_STORE_BUCKET repository variable is required}"
           python desktop/crystal-lattice-manage/scripts/release.py site \
             --bucket "$STORE_BUCKET"
-          if git diff --quiet -- landing_page/src/content/releases; then
+          changed=0
+          for document in "cli:$CLI_DOWNLOADS_BASE_URL" "manage:$MANAGE_DOWNLOADS_BASE_URL"; do
+            product="${document%%:*}"
+            base="${document#*:}"
+            result="$(bash deploy/aws-cli-downloads/publish-website-release.sh \
+              --bucket "$CLI_DOWNLOADS_BUCKET" \
+              --distribution-id "$CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID" \
+              --base-url "$base" \
+              "landing_page/src/content/releases/$product.yaml" | tail -n 1)"
+            echo "The website's $product document: $result"
+            if [ "$result" = "changed" ]; then changed=1; fi
+          done
+          if [ "$changed" = "1" ]; then
+            gh workflow run deploy-static-sites.yml --ref "$TARGET_BRANCH"
+            echo "The website's deployment is started."
+          else
             echo "The website already names these versions."
-            exit 0
           fi
-          git add landing_page/src/content/releases
-          git -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Name the released versions on the website"
-          gh auth setup-git
-          git fetch origin "$TARGET_BRANCH"
-          git rebase "origin/$TARGET_BRANCH"
-          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
-          gh workflow run deploy-static-sites.yml --ref "$TARGET_BRANCH"

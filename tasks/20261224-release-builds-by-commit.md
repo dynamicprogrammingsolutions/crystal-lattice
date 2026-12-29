@@ -143,6 +143,52 @@ The first release through the new path is the tool's 0.2.5.
       for a new commit of each product through the npm command; the repeated
       publish of the application's 0.2.5 on the testing domain.
 
+- [x] **RBC-120 — The tool's `container` environment, complete and the
+  template for other products; the active preset uses GitHub** (the user,
+  2026-12-28). A product that builds in `container` brings a Dockerfile
+  beside its build command and calls the shared `scripts/build_container.py`;
+  the tool's default preset keeps its Linux targets on GitHub, and a
+  `container` preset builds them here.
+- [x] **RBC-121 — A product declares its version in one place and bumps it
+  with one script** (D-73-3, `REL-037`): the application's place is its
+  `package.json`; the tool's its `pyproject.toml`. Desktop and Mobile follow
+  in their own tasks.
+- [x] **RBC-122 — The website names a release by itself, through the
+  download domain** (Q-74-1, D-74-1): the release publishes the website's
+  two release documents to the domain and starts the website's deployment;
+  the website's build fetches them. Nothing is committed, no pull request.
+- [x] **RBC-123 — Both macOS applications are signed and notarized with one
+  key** (the user, 2026-12-28): the tool's macOS archives hold code signed
+  for distribution (so that an application carrying them can be notarized);
+  Manage's macOS bundle and disk image are signed, notarized and stapled;
+  the desktop app's lane signs with the keychain's certificate when no match
+  repository is named. Windows and Linux packages are not signed, and the
+  release says so.
+- [x] **RBC-124 — The environments that share nothing build together when
+  the preset says so** (the user, 2026-12-28: "maybe configurable in the
+  preset"): `parallel` in a preset; GitHub first and followed last; the
+  local targets one after another; each lane's output in its own live log;
+  `-- --sequential` builds one at a time (`REL-039`).
+- [x] **RBC-125 — Everything released from this task's state**: the tool
+  (0.2.7, with signed archives) released; the application released (0.2.6,
+  then 0.2.7 with a correct index) with both macOS forms notarized and
+  stapled; the desktop app built, signed and notarized on this computer;
+  the website current. Not published: the tool's Windows installers, which
+  no release builds (Q-75-1).
+
+- [~] **RBC-126 — Both Windows ways to install the tool are offered, and
+  both made when the tool is released**: the one-line PowerShell installer
+  and a `setup.exe` per Windows target (`crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`),
+  built by the tool's own build on the host that built the archive, stored,
+  published with the archives (domain and GitHub Release), and listed in the
+  website's document; the application's build no longer knows the form
+  (the user, 2026-12-29; Q-75-1 closed).
+- [x] **RBC-127 — The website's document for the desktop app is published
+  by the desktop release and fetched by the website's build, like the other
+  two** (the user's question of 2026-12-29: "didn't we agree that the data
+  is fetched at build time from AWS?"): written by the desktop publisher
+  from the release's metadata, fetched strictly with the others.
+
 ## Open requirement questions
 
 - **Q-70-1 — Which commit becomes 0.2.5?** *Answered 2026-12-24 (the
@@ -185,15 +231,27 @@ The first release through the new path is the tool's 0.2.5.
 - **Q-72-1 — What do the automatically deployed docs follow?** The user
   wants the documentation to stay updated automatically; whether it follows
   a released version tag of the tool, every commit, or something else is "a
-  deliberate separate decision" (2026-12-27). Not made. Until it is, the
-  site's deployment does not change, and the deploy commands must work from
-  whatever branch or commit they are started from.
+  deliberate separate decision" (2026-12-27). *Answered 2026-12-27 (the
+  user): the docs and the production site update from `main` automatically;
+  they can also be published from any branch, and to staging alone; no
+  deployment waits for an approval* (D-73-1).
 - **Q-72-2 — May the website's production be published from a commit that
-  is not on `main`, and does its `production-sites` approval stay?** For
-  the website's stage.
+  is not on `main`, and does its `production-sites` approval stay?**
+  *Answered 2026-12-27 (the user): from any branch; the approval is
+  removed* (D-73-1, D-73-2).
 - **Q-72-3 — One source for the version and the build number of the Apple
   products?** *Recommendation:* the Xcode project, where Xcode reads both,
-  bumped by one script. For the mobile and the desktop stage.
+  bumped by one script. *Answered 2026-12-27 (the user): agreed — the
+  version is in one place and bumped with one script; which place is each
+  product's choice* (D-73-3).
+- **Q-74-1 — How does the website learn of a release, when the rules of the
+  `main` branch take every change through a pull request with an approval
+  (which a workflow cannot give itself), and GitHub Actions cannot open
+  pull requests there?** *Options:* (1) the release publishes the website's
+  release documents to the download domain, and the website's build fetches
+  them — no commit, no pull request; (2) one pull request per release,
+  merged by a person; (3) a ruleset bypass for the workflow's account.
+  *Recommendation:* (1). *Answered 2026-12-28 (the user): option 1* (D-74-1).
 
 ## Implementation Notes
 
@@ -582,6 +640,244 @@ The first release through the new path is the tool's 0.2.5.
   production deployment of this stage's pages waits for the approval of
   `production-sites`.
 
+- **2026-12-28 — The tool's `container` environment (stage 11, Q-70-3, D-73-5),
+  and the application's version in one place (D-73-3).**
+  - **One module for every product's container**, as `build_machine.py` is
+    for machines: `scripts/build_container.py` (`docker_command`,
+    `source_digest`, `image_label`, `image_built_from`, `ensure_image`). The
+    application's build calls it for its image now (its three image
+    functions became one call; its 31 script tests pass).
+  - **The tool's image:** `application/python/scripts/linux.Dockerfile`
+    (`python:3.11-slim-bookworm`, uv, curl; 205 MB for arm64, 185 MB for
+    amd64). It holds only what the command needs: the runtime an archive is
+    built from is fetched by uv for the target, as everywhere else.
+  - **The way** (`release_cli.py build_in_container`), the machine way's
+    three steps: `docker create` (the caches as named volumes, one per
+    architecture) → the tree and the command's files as two `docker cp -`
+    streams (`stream_tree`, which the machine way uses too) → `docker start
+    --attach` and the exit code from `docker inspect` → `docker cp` of the
+    commit's result folder as one stream, unpacked and checked by
+    `receive_result`, the machine way's check → `docker rm --force`, always.
+    A dry run touches nothing — its test found that the first version
+    called Docker and built the image before printing.
+  - **Real builds** of `acb2e01c75c4` through `run --profile test --preset
+    container` (the testing store, an unreleased commit): `linux-arm64`
+    (both Linux scenarios passed there, 12.1 s and 10.1 s) and `linux-amd64`
+    under emulation on this Mac (7 min 12 s in all; 20.9 s and 19.7 s). Both
+    records name what GitHub's record of the same target names: CPython
+    3.11.18 and uv 0.14.0.
+  - **Tests:** `test_build_container.py` (11) over `fixtures/fake_docker.py`,
+    which answers the calls the way makes and records the streams it
+    receives; a preset test for `release-presets/cli/container.json`.
+  - **The presets:** `default.json` unchanged — the Linux targets stay on
+    GitHub (the user's choice); `container.json` builds them in the
+    container and leaves Windows x64 to GitHub.
+  - **The application's version:** `package.json` is the place (it is what
+    `plan` reads); `src-tauri/tauri.conf.json`, `Cargo.toml` and
+    `Cargo.lock` carry the number (their tools need it there) and are moved
+    with it by `scripts/bump_version.py` (`npm run manage:release:version`),
+    which refuses when the carriers disagree and touches no other entry
+    that carries the number (four other crates in `Cargo.lock` share
+    0.2.5). The tool already had its script. `REL-037` states the rule for
+    every product.
+  - **Found before a build, by reading Tauri's code:** the first version
+    made `tauri.conf.json` point at `../package.json` (Tauri accepts a path
+    to a package.json). Tauri resolves that path against the working
+    directory of the process that reads the configuration — Tauri's command
+    line, started here from the package folder, and cargo, started from
+    `src-tauri` — so the pointer would have failed the build
+    (`tauri-utils` 2.10.4, `config.rs`, `PackageVersionVisitor`). The
+    bundle's configuration carries the number instead.
+- **2026-12-28 — The releases of 0.2.6, and what the real runs found.**
+  - **The probe of a Windows machine** (`machine_answers`, shared by both
+    products through the driver): the first plan with a Windows target to
+    build called the machine "not answering (`true` is not an operable
+    program)": the probe ran `true`, which cmd.exe does not have. A login
+    with no command asks only whether SSH admits the account; the machine
+    answers now. Regression: `test_the_probe_of_a_machine_runs_no_command`
+    (fails against the old probe).
+  - **The fetch from the machine** (`build_on_machine`): the real build of
+    `windows-arm64` built and recorded the archive on the machine, and the
+    fetch then asked the machine's `tar` for a folder that had the machine's
+    default workspace in front of the finished one twice
+    (`C:\crystal-lattice-build\C:\crystal-lattice-build\cli-…`) — the
+    dry run printed the right folder, the real run passed the finished
+    workspace back through `Machine.path`, which prefixes its own. December
+    25's log shows the same failure at the same step; the archive reached
+    the store then because it was copied across by hand, which left the
+    defect in the command. The folder is built in one call now.
+    Regression: `test_the_machine_way_brings_the_result_back_from_the_commit_s_own_folder`,
+    over `fixtures/fake_ssh.py` (fails against the old fetch path).
+  - **A release started by a tag skipped two steps.** The tool's 0.2.6 was
+    the first release that reached the release workflow through its tag
+    (run 52337859595, event `push`); the repetitions of 0.2.5 were started
+    by hand. On a push the `inputs` context is empty, and "Verify published
+    downloads" and "Update the website's release metadata" were conditioned
+    on `inputs.draft != true && inputs.current != false` alone: both were
+    skipped. The publication itself ran (the GitHub Release, the domain,
+    `latest.txt`), and the public smoke was run from here and passed; the
+    website kept naming 0.2.5. Both release workflows condition those steps
+    on the event now: a tag always verifies and updates the website; the
+    two options mean something only by hand. Regression:
+    `test_a_release_started_by_a_tag_verifies_and_updates_the_website` (fails
+    against the old condition). The release is repeated by hand for the same
+    tag, which is the documented way of finishing a release whose run fell
+    short: the website step then runs.
+  - **The website step then failed on the tool's Windows installers**
+    (run 52340134813, HTTP 403): the tool's document on the website lists
+    the installers from the domain's index of them, and that index is
+    published by the application's release (only a Windows machine builds
+    them). The tool's release normally comes first — the application
+    carries the tool's released archives — so the tool's document is
+    written from the archives alone until the application's release, which
+    writes the document again with the installers
+    (`fetch_json_when_there`: a missing key is "not there", any other
+    failure is the failure). Tests: the `site` test's second half, and
+    `test_a_missing_index_on_the_domain_is_none_and_other_failures_are_not`.
+  - **The website's commit cannot go to `main` by the workflow** (run
+    52341780277: "GH013: Repository rule violations found … Changes must be
+    made through a pull request … 4 of 4 required status checks"). The rules
+    of `main` are: a pull request with **one approving review**, four status
+    checks, the branch up to date; a workflow cannot approve its own pull
+    request. The step had never reached its push before (no release had
+    anything to commit). The step now pushes a branch
+    `release-metadata/<tag>` and opens one pull request per tag (a repeated
+    release renews it); the merge is the one step by hand, and it starts the
+    website's deployment. The job gives back `actions: write` and takes
+    `pull-requests: write`. `REL-035` ("without a step by hand") is
+    therefore **in progress** for both products until Q-74-1 is decided.
+  - **The application's build on a machine** fell over
+    (`ModuleNotFoundError: No module named 'build_container'`): `build.py`
+    imports the shared container module since this morning, and the list of
+    what travels to a machine did not carry it. The list carries it now, and
+    the test checks every module the build takes from the repository's
+    scripts, not the one that was missing once.
+- **2026-12-28, the afternoon — the website through the domain (Q-74-1,
+  D-74-1), and signing both macOS applications (the user's decision)**
+  - **The website** (option 1, chosen by the user): the release workflows
+    publish the website's two release documents to the download domain
+    (`deploy/aws-cli-downloads/publish-website-release.sh`, under each
+    product's prefix as `website-release.yaml`, mutable, cached for a
+    minute, "changed"/"same" on the last line) and start the website's
+    deployment when either changed; the landing page's build fetches both
+    strictly before Astro (`landing_page/scripts/fetch-releases.mjs`), and
+    keeps the committed files only as the fallback for a domain that does
+    not answer. The interim pull-request step is gone; the job's permission
+    is `actions: write` again. The role both workflows assume may write all
+    three download prefixes: no AWS change. The two documents were first
+    published from here with the release's own commands, before the commit
+    was pushed — the push touches `landing_page/`, and the site's build
+    would have failed on a domain holding nothing. Proven: the site's
+    deployment run 52354125609 succeeded, and the live download page names
+    the tool's 0.2.6 read from the domain. (A test's synchronous child
+    process cannot be answered by the test's own HTTP server — the test's
+    child runs asynchronously.)
+  - **The keys.** The user named the Issuer ID and the key
+    ("Crystal Lattice Fastlane", the `.p8` already in
+    `~/.config/crystal-lattice/apple/`); `notarytool history` proved it.
+    The three values are in `~/.config/crystal-lattice/apple-release.env`
+    (mode 600, outside the repository), following the user's convention
+    there. `codesign` uses the keychain's Developer ID key without a
+    dialog.
+  - **Manage's signing (`signing_environment`)**: the three variables name
+    the key; `APPLE_SIGNING_IDENTITY` or the keychain's identity; Tauri
+    gets `APPLE_API_*` and the identity. First real run (commit
+    `d31b25e29`): the `app` form was signed and **accepted by Apple**, but
+    Tauri 2.13 staples nothing and does not notarize the image — Gatekeeper
+    still said "Unnotarized Developer ID"; the `app-with-cli` form was
+    **refused**: Apple's service unpacks the tool's archive the
+    application carries, and found three Tcl libraries in the amd64
+    archive unsigned or without a secure timestamp. Consequences, both
+    implemented: (1) `scripts/code_signing.py`, shared by both products —
+    recognizes code by its bytes, signs what is not signed for
+    distribution (libraries with a timestamp, executables with the
+    hardened runtime and an interpreter's entitlements), notarizes and
+    staples; the tool's build signs the package's code before archiving on
+    a Mac with the key (the record names the identity), so **the tool needs
+    0.2.7** before Manage's `app-with-cli` can be notarized — 0.2.6 is
+    published and immutable; (2) Manage's build finishes the release after
+    the bundler: staples the application, makes the image from the stapled
+    application without Finder, signs, notarizes and staples it.
+  - **Found while making it work**: the packager runs with an isolated
+    `HOME`, under which `codesign` finds no keychain ("no identity found")
+    — the build names the login keychain (`CRYSTAL_SIGNING_KEYCHAIN`).
+    The unsigned application build started before the decision was stopped
+    (nothing published), and its Linux container stopped with it.
+  - **The sequence that follows from it**: the tool's 0.2.7 first (its Mac
+    archives built here with the key named — 64 code files in each signed,
+    both scenarios passed on the signed runtime, the record names the
+    identity; the version bumped with its script), then Manage's 0.2.6
+    from a commit after it, built with the key, so that both its macOS
+    forms are notarized. The desktop control app's lane takes the same
+    three variables and signs with the keychain's certificate when no
+    match repository is named (`release_key_test.rb`).
+  - **GitHub could not find the commit** (run 52362856511, "not our ref"):
+    the commit was built before it was pushed. `plan` now says so
+    beforehand ("the commit is on the origin (GitHub builds it there)",
+    blocking) and both drivers stop before starting GitHub
+    (`commit_on_origin` in `release_base.py`; tests in
+    `test_release_checks.py`, `test_release_driver.py`,
+    `test_release_manage.py`). A second run (52363665690) failed on my own
+    new test, which asserted a Mac's behavior on GitHub's Linux runner;
+    it says now what happens off a Mac. Both cost a rebuild: a release is
+    keyed by its commit.
+  - **The builds run one after another today** (local, machines,
+    containers, GitHub last). The user asked whether they must; they need
+    not — only the local builds share what forbids overlap — and agreed to
+    make the independent environments run together right after today's
+    releases (next change of this task). **Done the same evening, before
+    Manage's build, at the user's prompting** ("maybe configurable in the
+    preset"): a preset's `parallel` key (both default presets say true);
+    `run_lanes` in `release_base.py` — GitHub first and followed last, one
+    lane per machine target and per container target, the local targets in
+    one lane one after another; a lane's output stays its own and is shown
+    under its title; a failure does not stop the other lanes and the
+    failures are raised together; each lane stores what it built;
+    `-- --sequential` restores one environment at a time (`REL-039`).
+- **2026-12-28, the night — the releases on the lanes, and what they found**
+  - **The tool's 0.2.7** (commit `be300d0bc180`): built with 64 code files
+    signed in each Mac archive; released by its tag (run 52378278308): the
+    website's documents were published by the workflow's own step ("the
+    website's cli document: changed") and the site's deployment started by
+    it (52378639617) — the first release that needed no hand for the
+    website. Two earlier attempts of its build failed on GitHub for
+    reasons of mine (the commit not pushed; my test asserting a Mac's
+    behavior on Linux), and one driver lost the network when this Mac fell
+    asleep: `caffeinate` wraps every long build now, and the watch asks
+    the run's state before it says "failed".
+  - **Manage's build of `d3878ef70`**, all four environments at once:
+    GitHub 21 min, this Mac 27 (both Mac forms signed, notarized, stapled
+    and stored), the container 15, the Windows machine 22 — 27 minutes in
+    all, where the lanes one after another took about 85. Apple accepted
+    the `app-with-cli` form (submission `8b31111b`) with the tool's signed
+    archive in it. Found on the way: `disk_image_of` called the build's
+    `run()` without `cwd` (the test's fake now demands the real
+    signature); a notarization upload stalled with no connection for half
+    an hour (`notarize` bounds the wait and makes a stalled attempt again);
+    the lanes' reported durations were measured to the last lane's end.
+  - **Manage's 0.2.6 released** (run 52393953351, 29 assets). Two things
+    wrong in the details: (1) the index declared the macOS image "unsigned:
+    not checked, which only a Mac can" — the publisher's planner runs on a
+    Linux runner. Moving the release job to a macOS runner was the quick
+    answer and the wrong one (the runner was never acquired: capacity), so
+    it is back on Linux and the build states each Mac file's signature in
+    its manifest, which the planner reads where it cannot check. 0.2.6's
+    manifests predate that, and its metadata is immutable on the domain
+    (the publisher refused a repetition with other bytes, by its rule), so
+    **Manage 0.2.7** is built and released for a correct index. (2) The
+    tool's Windows installers were not published: they are a separate
+    publication (`--kind cli`) of a `cli` form that no release builds
+    any more — for 0.2.5 they were published by hand on 2026-12-27. The
+    website's tool document lists six archives and no installers now
+    (Q-75-1).
+  - **The desktop app** built on this Mac from its own lane with the
+    release key and no match repository: signed, notarized, stapled —
+    "Ready for review: Crystal Lattice Desktop 0.9.0 (1)", DMG
+    `Crystal-Lattice-Desktop-v0.9.0-universal.dmg`; Gatekeeper: "accepted,
+    Notarized Developer ID" for the image and the universal application
+    inside it. The application inside is not stapled on its own (the lane
+    staples the image only): for the desktop app's task.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
@@ -832,8 +1128,13 @@ follows the release workflow, which no longer builds).
       --version 0.2.5 --profile test` (`latest.txt` names 0.2.5, the smoke
       green). The run found that the released commit's own publisher lacked
       the option; today's publishers are laid over the commit's checkout now.
-- [ ] 11. The `container` environment (Q-70-3): the driver's way, tests
-      with fakes, one real `linux-arm64` build in the container.
+- [x] 11. The `container` environment (Q-70-3; 2026-12-28): the shared
+      helpers (`scripts/build_container.py`, used by the application's
+      build too), `linux.Dockerfile`, the driver's way
+      (`build_in_container`), eleven tests with a fake `docker`, one real
+      `linux-arm64` build of `acb2e01c75c4` in the container (both Linux
+      scenarios passed there; stored to the testing store) — and the
+      `linux-amd64` one under emulation, below.
 - [~] 12. Documentation and specification (2026-12-25): the developer
       page, the domain's README, the presets' README, the scripts' README,
       the technical specification, rows CLIDIST-120 to 125 and the reworded
@@ -1238,6 +1539,67 @@ marker in the built pages tells which commit each target shows.
 *Questions:* Q-72-1 (what the automatically deployed docs follow) and
 Q-72-2 (production from a commit not on `main`; whether the approval
 stays).
+- **D-73-1 — The website and the docs: automatic from `main`, and
+  publishable from any branch.** They deploy on a push to `main` that
+  touches them, staging and production both; they can also be published
+  from any branch, to production or to staging alone; nothing waits for an
+  approval. This answers Q-72-1 and Q-72-2. The commands for the second
+  part are the website's own task; the approval is removed now (D-73-2).
+  *User, 2026-12-27.*
+- **D-73-2 — No review before a site deployment.** The `production-sites`
+  environment's required reviewers are removed; its branch policy stays.
+  Done 2026-12-27 with `PUT repos/…/environments/production-sites`
+  (`reviewers: []`): the environment's rules are `branch_policy` only, as
+  the three others'.
+- **D-73-3 — A product declares its version in one place and bumps it with
+  one script.** Which place is the product's choice (the recommendation
+  for the Apple products is the Xcode project). This answers Q-72-3.
+  *User, 2026-12-27.*
+- **D-73-4 — The specifications are reviewed.** The user read the three
+  release specifications on 2026-12-27 and asked for no change. *User,
+  2026-12-27.*
+- **D-73-5 — The tool's `container` environment is built, as the template
+  for the other products; the active preset stays on GitHub.** "Build the
+  tool's container environment to make it complete and used as a template
+  for other products, but in the active preset, use github." So:
+  `release-presets/cli/default.json` keeps the Linux targets on GitHub;
+  `release-presets/cli/container.json` builds them in the container. This
+  closes Q-70-3. *User, 2026-12-28.*
+- **D-74-1 — The website learns of a release through the download domain.**
+  "I choose the option 1." The release publishes the website's two release
+  documents to the domain and starts the website's deployment; the website's
+  build fetches them. Nothing is committed, no pull request, no bypass; the
+  rules of the `main` branch stay as they are. Closes Q-74-1. *User,
+  2026-12-28.*
+- **D-75-1 — Both macOS applications are signed and notarized with one key,
+  the App Store Connect team key; the tool's archives hold code signed for
+  distribution.** "I want notarization for both MacOS App (desktop and
+  manage as well)." The key is the one the desktop workflow already used
+  ("Crystal Lattice Fastlane"), placed by the user's convention under
+  `~/.config/crystal-lattice/`; a release on this Mac needs the key only —
+  no match repository where the keychain holds the certificate. *User,
+  2026-12-28.*
+- **D-77-1 — The tool's Windows installers are the tool's release's own.**
+  "For the CLI both PowerShell one-liner and the setup.exe should be
+  available, and built when we release the CLI. I don't really understand
+  how they would be owned by the manage app." So: the installer sources
+  moved from the management application's package into the tool's
+  (`application/python/scripts/windows-installer/`), its build compiles the
+  installer beside each Windows archive, its store keeps it, its release
+  publishes it, and the application lost the `cli` form and its `--kind
+  cli` publication. Closes Q-75-1. *User, 2026-12-29.*
+- **2026-12-29 — the user runs the next releases themselves, for now, to
+  see where the time goes** ("I want to run release myself instead of you
+  running, that you would run anyway because something was updated" — "I
+  asked it now … because I want to see why it takes so much time, but it's
+  not a rule"). The agent names what is due and hands over the commands;
+  where the time goes is written in the implementation notes below.
+- **D-75-2 — The environments that share nothing build together, as a
+  preset's `parallel` says; both default presets say so.** "Did you update
+  the build script to build things in parallel (at least what consumes
+  independent resources like the GH actions, windows machine and the AWS,
+  maybe configurable in the preset?" — "Ok" to doing it before the
+  application's release. *User, 2026-12-28.*
 
 ## Execution plan: one release pattern for every product (RBC-111 to RBC-119)
 
@@ -1393,3 +1755,255 @@ facts are in the supporting details above); the tool's `container`
 environment (Q-70-3, stage 11 of the first plan); the `production-sites`
 approval of this stage's pages; the user's review of the specifications,
 which they said may bring changes.
+
+- **2026-12-29, the morning — the desktop app's number, and the installers
+  named.** *D-76-1 — The desktop application's version is the other
+  products' number: 0.2.7.* "I would like the Crystal Lattice Desktop to
+  have the same version number (0.2.7)." Its version is in one place now,
+  the lane's `DEFAULT_MARKETING_VERSION`, which the Xcode project follows
+  and the README's example names; `npm run desktop:release:version` bumps
+  it (patch, or a version given) after checking the carriers
+  (`test_desktop_bump_version.py`, 4 tests; the editor task
+  `Release: Desktop: Bump Patch Version`). It was 0.9.0, the last
+  published one (build 4); nothing compares the two — the application has
+  no updater — and the next release is `0.2.7 (1)`. Q-75-2's other part
+  stays open: the build number is not declared by the commit, and the
+  application inside the image is not stapled on its own. The lane's
+  verification passes with 0.2.7 (`desktop:macos:release:verify`).
+  **Q-75-1, said plainly:** the tool's Windows installers are the
+  `setup.exe` forms of the tool — its released archive and `install.ps1`
+  wrapped by NSIS (`build_cli_installer`), published under the tool's
+  prefix with `--kind cli`; the download page promises them ("a Windows
+  installer … to inspect it, place it yourself") and its test requires
+  two; since 0.2.6 of the application no release builds that form, and
+  the live page lists no Windows entry in the tool's manual download.
+  *Recommendation:* the tool's release builds the form on its Windows
+  targets (the machine, GitHub) and publishes it with its archives. Found
+  by hand: the form's result is filed under the tool's version while the
+  machine build fetches under the application's — they coincide tonight
+  only by luck — one more reason for the tool's release to own it.
+  Documentation made true: Manage's install page (the macOS application is
+  signed and notarized; Windows still SmartScreen), the publisher's README
+  (the installers: built by no release today), the release guide (the
+  desktop app's version and command), the desktop release page ("The
+  version").
+
+- **2026-12-29 — the installers became the tool's own (RBC-126), and the
+  website's desktop document follows the others (RBC-127).**
+  - *Moved:* `cli-installer.nsi`, `uninstall-cli.ps1`, `run-script-with-log.ps1`
+    and an icon from the management application's `scripts/` to
+    `application/python/scripts/windows-installer/`;
+    `windows_installer.py` compiles the installer from an archive with the
+    commit's own sources and checks the result is a Windows program.
+    `release_cli.py build` calls it for a Windows target right after the
+    archive (one more step), the record names the installer, `build_store`
+    verifies and keeps it and calls a Windows target without one "stored
+    without its installer" (not releaseable), `publish` gives the GitHub
+    Release eight files, `publish-assets.sh` puts eight on the domain
+    (`--current-only` still reads the six: `latest.txt` names no
+    installer), the smoke's `--installers` expects them, and the website's
+    tool document takes them from the store's records.
+  - *Removed from the application:* the `cli` form, `build_cli_installer`,
+    `find_makensis`, the publisher's `--kind cli` and the installers'
+    metadata (`crystal-lattice-cli-v<version>-windows-installers.json`), the
+    smoke's kind; its publisher's offline checks went from 46 to 39.
+  - *Proven:* the real compiler (NSIS 3.13, Homebrew) on this Mac compiled
+    the installer from the real 0.2.5 Windows archive with the moved
+    sources: 93,922,952 bytes — the size of the installer published for
+    0.2.5, to the byte of `Content-Length`. Not yet proven: a build on
+    GitHub's Windows runner and on the machine (NSIS is preinstalled on the
+    runner; the machine has Tauri's copy, and its setup script now installs
+    NSIS 3.11) — the first release carries that proof.
+  - *The website's desktop document:* `write-website-release.py` writes it
+    from `release-metadata.json`; `publish-assets.sh` publishes it with the
+    download and says `changed` or `same`; the desktop workflow reads its
+    version from the lane and from the verified candidate (it had `0.9.0`
+    written four times — wrong since the desktop app took 0.2.7), starts
+    the website's deployment when the document changed (`actions: write`,
+    entered in the workflow checker); `fetch-releases.mjs` fetches three.
+    The document for the released 0.9.0 (4) was written from the domain's
+    own metadata and published by hand: it equals the committed file line
+    for line. The committed fallback copies stay as they are (the tool's
+    keeps 0.2.5 with its two installers until a release carries them again).
+  - *Tests:* `test_windows_installer.py` (7), `test_desktop_website_release.py`
+    (5), the store's two, the build's two, the publisher's and workflow's
+    assertions, the landing page's fetch tests (5); the application suite
+    1,190 passed (two failures were this worktree's stale editable install,
+    0.2.5 against 0.2.7 — reinstalled, passing).
+
+## Execution plan: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
+
+Status: Approved (the user, 2026-12-28: "Build the tool's container
+environment to make it complete and used as a template for other products,
+but in the active preset, use github. Please finish this task commit
+everything and try the release on all product, so that in result we will
+have everything up to date (Also the iOS app and MacOS desktop, built on
+this computer). Then let me know the next step."; "I choose the option 1.";
+"Please guide me how to set up the keys for notarization. I want notarization
+for both MacOS App (desktop and manage as well)."; "Did you update the build
+script to build things in parallel (… maybe configurable in the preset?)".)
+
+### Design
+
+- **The container environment** (D-73-5): one shared module,
+  `scripts/build_container.py`, as `build_machine.py` is for machines. A
+  product brings a Dockerfile beside its build command; the image is
+  labelled with the digest of its sources and rebuilt when they change; the
+  commit's tree is streamed in, the product's own build command runs in the
+  container, and the result comes back as one stream and is checked here.
+  The tool's default preset keeps its Linux targets on GitHub; its
+  `container` preset builds them here.
+- **The website through the download domain** (Q-74-1, D-74-1): the release
+  workflows write the website's two release documents from what the domains
+  serve, publish them under each product's prefix as `website-release.yaml`
+  (mutable, cached for a minute, invalidated), and start the website's
+  deployment when either changed; the landing page's build fetches both
+  strictly before Astro runs, and keeps the committed copies only as the
+  fallback for a domain that does not answer. Nothing is committed and no
+  pull request is opened: the `main` branch takes changes through a pull
+  request with an approval, which a workflow cannot give itself.
+- **Signing both macOS applications with one key** (D-75-1): the key is the
+  App Store Connect team key, named by three variables
+  (`~/.config/crystal-lattice/apple-release.env` locally); the identity is
+  the keychain's "Developer ID Application". `scripts/code_signing.py`, shared:
+  recognizes code by its bytes, signs what is not signed for distribution
+  (libraries with a secure timestamp, executables also with the hardened
+  runtime and an interpreter's entitlements), notarizes (a stalled submission
+  is made again; a verdict is final), staples. The tool's Mac archives hold
+  signed code before they are archived (Apple's service looks inside an
+  archive an application carries). Manage's build hands Tauri the identity
+  and the key, then finishes what the bundler leaves out: staples the
+  application, makes the image from the stapled application without Finder,
+  signs, notarizes and staples the image. The desktop app's lane takes the
+  same three variables and signs with the keychain's certificate when no
+  match repository is named.
+- **The environments together** (`REL-039`): a preset's `parallel`; lanes in
+  `release_base.run_lanes` — GitHub first and followed last, one lane per
+  machine target and per container target, the local targets in one lane one
+  after another; each lane stores what it built, writes a live log, and a
+  failure does not stop the others but is raised with them. `-- --sequential`
+  restores one at a time. The plan says before building that the commit is
+  not on the origin when GitHub is to build part of it.
+- **Order of the releases**: the tool first (its Mac archives signed), then
+  the application from a later commit, so that its `app-with-cli` form
+  carries archives Apple accepts.
+
+### Task checklist
+
+- [x] 50.1 The shared container module; the application's build on it.
+- [x] 50.2 The tool's image, way and `container` preset; docs; real builds.
+- [x] 50.3 The application's version script (D-73-3, `REL-037`).
+- [x] 50.4 D-73-1/D-73-2 recorded; the `production-sites` approval removed;
+      the site deployed without a review (runs 52170336437, 52242809669).
+- [x] 50.5 Versions bumped; the tool's 0.2.6 released (found and fixed on
+      the way: the machine probe, the fetch from the machine, two steps
+      skipped on a tag-started run, the installers' index, the rules of
+      `main`, the Actions pull-request setting).
+- [x] 50.6 The website through the domain; proven by the tool's 0.2.7 (run
+      52378278308) and the site's deployments (52354125609, 52378639617).
+- [x] 50.7 The key verified; `apple-release.env`; the signing module; the
+      tool's archives signed (0.2.7: 64 code files in each); Manage's
+      finishing pass; the desktop lane on the keychain.
+- [x] 50.8 The environments together: lanes, the preset key, live logs, the
+      origin check, the watch wording, the retried submission.
+- [x] 50.9 The desktop app built, signed, notarized and stapled here
+      ("Ready for review: Crystal Lattice Desktop 0.9.0 (1)").
+- [x] 50.10 The application: 0.2.6 built in 27 minutes with both Mac forms
+      notarized and stapled and released (run 52393953351); its index named
+      the image "not checked" (the planner on Linux), so 0.2.7 — built in
+      25 minutes from the commit whose manifests state each Mac file's
+      signature — was released (run 52405358976) with a correct index; the
+      published image and the application in it are "Notarized Developer ID"
+      to Gatekeeper, both stapled.
+- [x] 50.11 The task file, the documentation, the commits, `develop`, the
+      report.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-120 | `test_build_container.py` (13 tests), `test_release_presets.py`; the real builds of `acb2e01c75c4` in the container (arm64 and amd64, records name the environment `container`) |
+| RBC-121 | `bump_version.py` and its tests; `test_the_version_is_in_one_place_and_the_carriers_agree`; the bumps 0.2.5 → 0.2.6 → 0.2.7 by the scripts |
+| RBC-122 | `test_the_website_s_release_document_is_published_to_the_domain`, `fetch-releases.test.mjs`; runs 52378278308 (the step published the documents and started the deployment), 52393953351; the live download page naming 0.2.6 and then 0.2.7 of the tool |
+| RBC-123 | `test_code_signing.py` (12), `test_release_cli.py` (the identity passed and recorded), Manage's `test_scripts.py` (40), `test_plan_release.py`; Apple's history: the tool's archives signed → the application's `app-with-cli` accepted (submissions `8b31111b`, and both forms of 0.2.7); the desktop DMG accepted (`b1535204`) and Gatekeeper's "Notarized Developer ID" on the image and the application inside it; the published `crystal-lattice-manage-v0.2.7-macos-universal.dmg` downloaded from the domain: digest as published, "Notarized Developer ID", ticket stapled, the application in it stapled |
+| RBC-124 | `test_release_lanes.py` (6), the two driver tests of threads, the preset tests; the application's build of `d3878ef70`: GitHub 21 min, this Mac 27, the container 15, the machine 22, all at once |
+| RBC-125 | the tool's 0.2.7 (run 52378278308, smoke passed, six assets); the application's 0.2.7 (run 52405358976, 29 assets, index 0.2.7 with `cli 0.2.7` and only the Windows installers unsigned); the website's documents on the domain (cli 0.2.7, manage 0.2.7) and the site's deployments started by the workflows (52378639617, 52394566791, 52406135179); the desktop DMG "Ready for review" on this computer |
+
+## Completion notes: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
+
+**Outcome.** The tool's `container` environment exists, is the template for
+the other products, and the active preset stays on GitHub (RBC-120). A
+product declares its version in one place and bumps it with one script
+(RBC-121; the application's and the tool's). The website names a release
+by itself through the download domain — nothing committed, no pull
+request — and two releases did so (RBC-122). Both macOS applications are
+signed and notarized with one key: the tool's archives hold code signed for
+distribution, Manage's bundle and image are notarized and stapled, the
+desktop app built, signed, notarized and stapled on this computer
+(RBC-123). The environments that share nothing build together, as the
+preset says; both default presets say so, and the application's release
+went from about 85 minutes to 25 (RBC-124). Everything is released: the
+tool 0.2.7, the application 0.2.7, the website current (RBC-125) — except
+the tool's Windows installers (Q-75-1).
+
+**Released, and how it was verified.**
+
+| What | Where | Verified by |
+| --- | --- | --- |
+| Crystal Lattice CLI 0.2.7 (`be300d0bc180`) | GitHub Release `crystal-lattice-cli-v0.2.7`, six assets; the domain; `latest.txt` | run 52378278308; the public smoke; 64 code files signed in each Mac archive, both scenarios on the signed runtime |
+| Crystal Lattice Manage 0.2.7 (`05a877e29`) | GitHub Release `crystal-lattice-manage-v0.2.7`, 29 assets; the domain; `latest.json` 0.2.7, `cli 0.2.7`, unsigned: the two Windows installers only | run 52405358976; the image downloaded from the domain: digest as published, Gatekeeper "Notarized Developer ID", ticket stapled; the application in it likewise |
+| Crystal Lattice Manage 0.2.6 (`d3878ef70`) | released first (run 52393953351) | its index named the image "not checked": superseded by 0.2.7 the same night |
+| The website | the documents on the domain (`crystal-lattice-cli/website-release.yaml` 0.2.7, six files; `crystal-lattice-manage/website-release.yaml` 0.2.7, 14 files); the site deployed by the workflows | runs 52354125609, 52378639617, 52394566791, 52406135179; the live download page read from the domain |
+| Crystal Lattice Desktop 0.9.0 (1) | on this computer: `build/macos-release/Crystal-Lattice-Desktop-v0.9.0-universal.dmg` | Apple accepted (`b1535204`); Gatekeeper "Notarized Developer ID" on the image and the application in it; not published |
+| The iOS app | a Release build for the simulator on this computer | `xcodebuild … build` succeeded (`CrystalLattice.app` 0.10.0 (1)); not signed, not uploaded |
+| `main` and `develop` | `main` fast-forwarded with every commit; `develop` merged | `develop` contains `main` |
+
+**Verification performed.** The suites that own the changed code:
+application 172 tests across the release modules (lanes, presets, checks,
+drivers, signing, packaging), Manage's script suite 40, the landing page's
+content tests 21 and its fetch tests 4, the publisher's offline checks 46,
+the workflow validator and `actionlint`. On the real path: four releases by
+tag, two by-hand repetitions, four full builds on the lanes, Apple's
+notarization history (nine submissions today, two refused before the
+runtime was signed, seven accepted), Gatekeeper's assessment of every
+image and bundle from outside.
+
+**Plan deviations and findings.** (1) The releases were made twice for the
+application because the publisher's planner, on a Linux runner, declared a
+notarized image unsigned; fixed in the manifests (the build states each Mac
+file's signature), not by a macOS runner (never acquired: capacity). (2)
+The tool needed 0.2.7 before the application could be notarized with it:
+Apple's service looks inside the archive an application carries. (3) The
+builds were made parallel before the application's release, at the user's
+prompting, not after it as first agreed. (4) Two of my own mistakes cost a
+rebuild each: a commit built before it was pushed (now a blocking check),
+and a test asserting a Mac's behavior on GitHub's Linux runner. (5) One
+experiment of mine wrote the user's keychain search list
+(`security list-keychains -d user -s`); it named the login keychain only,
+which is the default, so nothing changed. (6) This Mac slept twice under
+long builds; `caffeinate` wraps them now.
+
+**Unresolved and deferred.** Q-75-1: the tool's Windows installers — the
+`cli` form no release builds, published by hand for 0.2.5 and for no
+version since; the website's tool document lists six archives and no
+installers. Q-75-2: the desktop app's version and build number in one
+place with one script (D-73-3 for Desktop), and stapling the application
+inside its image as Manage's build does. The mobile app's local build and
+upload with the same key (its own task). Windows signing (the Azure
+Artifact Signing account). The website's own commands to publish from any
+branch (REL-036). PBL-105, the user's own check of the installers.
+
+## Post-completion follow-up
+
+- **2026-12-28, the night.** Q-74-1 answered (D-74-1, through the domain).
+  Open: **Q-75-1 — Where do the tool's Windows installers belong?** They are
+  a `cli` form of the Windows targets (the tool's archive wrapped by the
+  tool's script installer), published by the Manage publisher with
+  `--kind cli` next to the tool's archives; the release by commit builds
+  the forms `app` and `app-with-cli` only, so no release has published
+  them since 0.2.5 (by hand then). *Recommendation:* the tool's release
+  builds them as a seventh form of its Windows targets (on the machine and
+  on GitHub) and publishes them with its own archives, so that the
+  website's tool document is whole at the tool's release. **Q-75-2 —**
+  the desktop app's version and build number in one place with one script,
+  and the application inside its image stapled, as Manage's build does.

@@ -250,6 +250,24 @@ rule for that key, so the plugin default applies (for example
 the session a run creates for `agent_id`, so a setting only the request
 supplies — `model`, when every run names it — needs no agent default.
 
+The bundled `zai` provider merges `request_options` deeply. A partial override
+retains its agent's `thinking` settings. The following CLI and Python settings
+have the same effect.
+
+```bash
+crystal-lattice inspect --agent zai --set 'request_options={"reasoning_effort":"high"}'
+```
+
+```python
+preview = runtime.inspect_run(
+    agent_id="zai", overrides={"request_options": {"reasoning_effort": "high"}}
+)
+```
+
+The same override works with `run`. Add `--set '$merge={"shallow":["request_options"]}'`
+to replace that object for one request. See [session and request overrides](configuration-mixins.md#session-and-request-overrides)
+for the equivalent JSON and inheritance rules.
+
 ## Inspect a session's tools
 
 With Tool Schema Control enabled, use the saved session ID to inspect the

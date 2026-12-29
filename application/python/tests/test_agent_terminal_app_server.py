@@ -1809,7 +1809,9 @@ def test_run_session_request_merges_session_and_explicit_overrides(
         request_id: str | None = None,
         baseline_file_state: Any = None,
     ) -> list[dict[str, Any]]:
-        captured["overrides"] = overrides_arg
+        captured["config"] = app.resolve_effective_config(
+            base_config_arg, session_arg, overrides_arg
+        )
         return []
 
     # Monkeypatch AgentApplication.send_request.
@@ -1819,8 +1821,9 @@ def test_run_session_request_merges_session_and_explicit_overrides(
     http_overrides = {"bar": "http", "both": "http"}
     app.run_session_request(session_id, http_overrides)
 
-    merged = captured.get("overrides") or {}
-    assert merged == {"foo": "session", "both": "http", "bar": "http"}
+    assert captured["config"]["foo"] == "session"
+    assert captured["config"]["both"] == "http"
+    assert captured["config"]["bar"] == "http"
 
 
 def test_run_session_request_uses_session_overrides_when_explicit_empty(
@@ -1869,15 +1872,17 @@ def test_run_session_request_uses_session_overrides_when_explicit_empty(
         request_id: str | None = None,
         baseline_file_state: Any = None,
     ) -> list[dict[str, Any]]:
-        captured["overrides"] = overrides_arg
+        captured["config"] = app.resolve_effective_config(
+            base_config_arg, session_arg, overrides_arg
+        )
         return []
 
     app.send_request = _fake_send_request  # type: ignore[assignment]
 
     app.run_session_request(session_id, {})
 
-    merged = captured.get("overrides") or {}
-    assert merged == {"alpha": 1, "beta": 2}
+    assert captured["config"]["alpha"] == 1
+    assert captured["config"]["beta"] == 2
 
 
 def test_list_session_messages_includes_cursor_event_id_after_request(
@@ -4210,3 +4215,76 @@ def test_send_request_returns_400_when_agent_is_unknown(tmp_path: Path) -> None:
         server_mod.send_request(session_id, app_instance=app)
     assert excinfo.value.status_code == 400
     assert "Unknown agent_id" in str(excinfo.value.detail)
+
+
+@pytest.mark.integration
+def test_http_session_policy_and_one_request_override_reach_the_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent_terminal_app import server
+    from application.python.tests.fixtures.headless_runtime_plugins import (
+        write_instruction_config,
+    )
+
+    path = write_instruction_config(tmp_path / "config.json")
+    doc = json.loads(path.read_text())
+    doc["providers"]["echo"]["request_options"] = {"reasoning": {"effort": "medium"}}
+    path.write_text(json.dumps(doc))
+    app = AgentApplication(str(path), str(tmp_path / "sessions"))
+    monkeypatch.setitem(
+        server.app.dependency_overrides, server.get_agent_app, lambda: app
+    )
+    client = TestClient(server.app)
+    try:
+        created = client.post("/sessions", json={"agent_id": "alpha"})
+        sid = created.json()["session"]["session_id"]
+        session_path = f"/sessions/{sid}"
+        stored = {
+            "$merge": {"deep": ["request_options"]},
+            "request_options": {"model": "session-model"},
+        }
+        assert (
+            client.patch(
+                f"{session_path}/overrides", json={"values": stored}
+            ).status_code
+            == 200
+        )
+        effective = client.get(f"{session_path}/config/effective").json()["config"]
+        assert "$merge" not in effective
+        assert effective["request_options"] == {
+            "model": "session-model",
+            "reasoning": {"effort": "medium"},
+        }
+        invalid = client.post(
+            f"{session_path}/send_message",
+            json={
+                "message": {"role": "user", "content": "Invalid"},
+                "config_overrides": {"$merge": {"deep": "invalid"}},
+            },
+        )
+        assert invalid.status_code == 400 and "overrides.$merge.deep" in invalid.text
+        assert not client.get(f"{session_path}/messages").json()["messages"]
+        sent = client.post(
+            f"{session_path}/send_message",
+            json={
+                "message": {"role": "user", "content": "Hello"},
+                "config_overrides": {
+                    "request_options": {"reasoning": {"effort": "high"}}
+                },
+            },
+        )
+        assert sent.status_code == 200, sent.text
+        deadline = time.monotonic() + 10
+        while app.get_active_session_request_id(sid) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        history = client.get(f"{session_path}/messages").json()["messages"]
+        reply = json.loads(history[-1]["message"]["content"])
+        assert reply["model"] == "session-model"
+        assert reply["reasoning_effort"] == "high"
+        assert client.get(f"{session_path}/overrides").json()["overrides"] == stored
+        assert (
+            client.get(f"{session_path}/config/effective").json()["config"] == effective
+        )
+    finally:
+        client.close()
+        app.close()

@@ -144,9 +144,14 @@ jobs:
         run: |
           source_dir="build/macos-release"
           candidate_dir="${RUNNER_TEMP}/desktop-release-candidate"
+          # The version is the lane's, declared once in the Fastfile; nothing
+          # here repeats it.
+          version="$(sed -n 's/^DEFAULT_MARKETING_VERSION = "\(.*\)"$/\1/p' fastlane/Fastfile)"
+          test -n "${version}"
+          dmg="Crystal-Lattice-Desktop-v${version}-universal.dmg"
           mkdir -p "${candidate_dir}"
-          cp "${source_dir}/Crystal-Lattice-Desktop-v0.9.0-universal.dmg" "${candidate_dir}/"
-          cp "${source_dir}/Crystal-Lattice-Desktop-v0.9.0-universal.dmg.sha256" "${candidate_dir}/"
+          cp "${source_dir}/${dmg}" "${candidate_dir}/"
+          cp "${source_dir}/${dmg}.sha256" "${candidate_dir}/"
           cp "${source_dir}/release-metadata.json" "${candidate_dir}/"
           cp "${source_dir}/notarization.json" "${candidate_dir}/"
           python3 scripts/verify_desktop_release_candidate.py \
@@ -175,13 +180,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
-      actions: read
+      # `actions: write` starts the website's deployment when the website's
+      # document changed.
+      actions: write
       contents: read
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       DOWNLOADS_BUCKET: ${{ vars.CLI_DOWNLOADS_BUCKET }}
       CLI_DOWNLOADS_PREFIX: ${{ vars.CLI_DOWNLOADS_PREFIX }}
+      GH_TOKEN: ${{ github.token }}
       CLI_DOWNLOADS_BASE_URL: ${{ vars.CLI_DOWNLOADS_BASE_URL }}
       DOWNLOADS_DISTRIBUTION_ID: ${{ vars.CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID }}
       DESKTOP_DOWNLOADS_PREFIX: ${{ vars.DESKTOP_DOWNLOADS_PREFIX }}
@@ -235,9 +243,14 @@ jobs:
           run-id: ${{ inputs.candidate_run_id }}
 
       - name: Verify candidate before AWS authentication
+        id: candidate
         run: |
           python3 desktop/crystal-lattice-control-desktop-rn/scripts/verify_desktop_release_candidate.py \
             release-candidate --commit "${CANDIDATE_SOURCE_COMMIT}"
+          # The version is the verified candidate's own.
+          version="$(python3 -c \
+            'import json; print(json.load(open("release-candidate/release-metadata.json"))["marketing_version"])')"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Install AWS CLI
         run: python3 -m pip install awscli
@@ -249,18 +262,25 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Publish versioned desktop download
+        id: publish
         env:
           ALLOW_AWS_DEPLOY: "1"
+          VERSION: ${{ steps.candidate.outputs.version }}
         run: |
-          bash deploy/aws-desktop-downloads/publish-assets.sh \
+          output="$(bash deploy/aws-desktop-downloads/publish-assets.sh \
             --assets-dir release-candidate \
-            --version 0.9.0 \
+            --version "${VERSION}" \
             --source-commit "${CANDIDATE_SOURCE_COMMIT}" \
             --region "${AWS_REGION}" \
             --bucket "${DOWNLOADS_BUCKET}" \
             --prefix "${DESKTOP_DOWNLOADS_PREFIX}" \
             --base-url "${DESKTOP_DOWNLOADS_BASE_URL}" \
-            --distribution-id "${DOWNLOADS_DISTRIBUTION_ID}"
+            --distribution-id "${DOWNLOADS_DISTRIBUTION_ID}")"
+          printf '%s\n' "${output}"
+          # The website's document is published with the download; the
+          # website's deployment starts only when its bytes changed.
+          document="$(sed -n "s/^The website's desktop document: //p" <<< "${output}")"
+          echo "website_changed=$([ "${document}" = changed ] && echo true || echo false)" >> "${GITHUB_OUTPUT}"
 
       - name: Verify public desktop download
         run: |
@@ -269,7 +289,7 @@ jobs:
             echo "Checking desktop CDN publication (attempt ${attempt}/20)"
             if bash deploy/aws-desktop-downloads/smoke.sh \
               --base-url "${DESKTOP_DOWNLOADS_BASE_URL}" \
-              --version 0.9.0; then
+              --version "${{ steps.candidate.outputs.version }}"; then
               ready=1
               break
             fi
@@ -279,3 +299,11 @@ jobs:
             echo "Published desktop files did not become consistent before timeout" >&2
             exit 1
           fi
+
+      - name: Start the website's deployment
+        # The website's build fetches the release documents from the
+        # download domain; when this publication changed one, the site is
+        # built again (the job runs on main only).
+        if: steps.publish.outputs.website_changed == 'true'
+        run: |
+          gh workflow run deploy-static-sites.yml --ref main

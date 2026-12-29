@@ -127,6 +127,31 @@ run_or_print aws --region "$REGION" s3 cp "$marker_directory/latest.txt" \
   --content-type "$(content_type_for_path latest.txt)" \
   --cache-control "$(cache_control_for_path latest.txt)"
 
+# The website's document: the landing page's build fetches it from the
+# domain, as it does the tool's and the application's, so nothing is
+# committed for a release. The last line of the publication says whether the
+# domain served these bytes before ("same") or not ("changed"): the workflow
+# starts the website's deployment only when they changed.
+website_document="$marker_directory/website-release.yaml"
+python3 "$SCRIPT_DIR/write-website-release.py" \
+  --metadata "$ASSETS_DIR/release-metadata.json" \
+  --base-url "$BASE_URL" \
+  --output "$website_document"
+if [ "$DRY_RUN" -eq 1 ]; then
+  run_or_print aws --region "$REGION" s3 cp "$website_document" \
+    "s3://${BUCKET}/${PREFIX}/website-release.yaml" \
+    --content-type "$(content_type_for_path "$website_document")" \
+    --cache-control "$(cache_control_for_path "$website_document")"
+  echo "The website's desktop document: written; a dry run sends nothing"
+else
+  # The shared publisher ends with its verdict ("changed" or "same"); what
+  # it says before is kept in the log, and the verdict names the document.
+  published="$marker_directory/website.out"
+  publish_website_release "$BUCKET" "$DISTRIBUTION_ID" "$BASE_URL" "$website_document" >"$published"
+  sed '$d' "$published"
+  echo "The website's desktop document: $(tail -n 1 "$published")"
+fi
+
 paths=(
   "/${PREFIX}/${dmg}"
   "/${PREFIX}/${checksum}"

@@ -48,13 +48,13 @@ This specification has three layers:
 | What | Where it is |
 | --- | --- |
 | The command | `desktop/crystal-lattice-manage/scripts/release.py`, over the tool's command (`application/python/scripts/release_cli.py`) and what both share |
-| The version | `desktop/crystal-lattice-manage/package.json`, `version` |
+| The version | `desktop/crystal-lattice-manage/package.json`, `version`; `src-tauri/tauri.conf.json`, `Cargo.toml` and `Cargo.lock` carry the same number; bumped by `scripts/bump_version.py` (`npm run manage:release:version`) |
 | The tag | `crystal-lattice-manage-v<version>` |
 | The forms | Five targets (`macos`, `windows-arm64`, `windows-amd64`, `linux-arm64`, `linux-amd64`), each as `app` and `app-with-cli`: a disk image for macOS, an installer for Windows, a package and an AppImage for Linux |
 | The presets | `release-presets/manage/default.json` |
 | The store | The download stack's bucket (its `BuildStoreBucket` output; the variable `MANAGE_BUILD_STORE_BUCKET` in a workflow), prefix `crystal-lattice-manage/`; objects go after 30 days |
 | The build workflow | `.github/workflows/build-crystal-lattice-manage.yml`: Test (the application's own tests and the tests of the release mechanism), Plan, Build (a matrix of the GitHub targets not stored yet), Record. Started by hand only. |
-| The release workflow | `.github/workflows/release-crystal-lattice-manage.yml`: "Release from the build store" in the `manage-release` environment; `publish-from-store`, the smoke, the website's metadata |
+| The release workflow | `.github/workflows/release-crystal-lattice-manage.yml`: "Release from the build store" in the `manage-release` environment; `publish-from-store`, the smoke, the website's release documents |
 | The domain | `https://download.crystallattice.dev/crystal-lattice-manage/`; the testing profile is on `download.crystallattice.dev.dynamicprogrammingsolutions.com` |
 | The scripts | `manage:release:plan`, `:build`, `:publish`, `:current`, `:verify` at the repository root; tasks `Release: Manage: Plan`, `Build`, `Publish`, `Make Current`, `Smoke Test` |
 

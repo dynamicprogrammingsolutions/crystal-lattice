@@ -138,7 +138,9 @@ CRYSTAL_LATTICE_MANAGE_TEST_ARCHIVE="$PWD/dist/crystal-lattice-python-runtime/<a
 npm run manage:build
 ```
 
-The result is under `src-tauri/target/release/bundle/`, unsigned. To build
+The result is under `src-tauri/target/release/bundle/`, unsigned unless
+the release's key and a "Developer ID Application" certificate are present
+(`docs/development/releases.md`, Signing). To build
 the installers of every system and form, verify them, and check them on
 their systems, see
 [Building and checking the packages](docs/development/releases.md):
@@ -159,7 +161,8 @@ npm run manage:release:build     # builds and stores what the store lacks, where
 npm run manage:release:publish   # pushes the version tag; the release workflow publishes from the store
 ```
 
-The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
+The version is the commit's `package.json`; `npm run manage:release:version`
+bumps it. The procedure is [Releasing by commit](docs/development/releases.md#releasing-by-commit);
 what a release must hold to is the [release specification](docs/development/specifications/release/index.md).
 
 ## Where to go next

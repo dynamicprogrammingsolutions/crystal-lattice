@@ -574,7 +574,7 @@ def test_set_overrides_and_send_request_uses_them(
     overrides = updated.metadata.get("overrides") or {}
     assert overrides.get("reasoning_effort") == "high"
 
-    # Patch AgentApplication.send_request to capture overrides passed in.
+    # Resolve at the send boundary, with the stored and one-off layers separate.
     captured: dict = {}
 
     def _fake_send_request(
@@ -588,7 +588,9 @@ def test_set_overrides_and_send_request_uses_them(
         request_id=None,
         baseline_file_state=None,
     ):  # type: ignore[override]
-        captured["overrides"] = overrides_arg
+        captured["config"] = self.resolve_effective_config(
+            base_cfg, session_obj, overrides_arg
+        )
         # Emit a session_checkpoint carrying a live Session (internal event)
         # plus a public final event without embedding a serialized session.
         yield {
@@ -615,7 +617,7 @@ def test_set_overrides_and_send_request_uses_them(
         stream=True,
     )
 
-    assert captured["overrides"] == {"reasoning_effort": "high"}
+    assert captured["config"]["reasoning_effort"] == "high"
     assert final_session_dict is not None
 
 

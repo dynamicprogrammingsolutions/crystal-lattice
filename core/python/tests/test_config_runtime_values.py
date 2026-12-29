@@ -401,3 +401,68 @@ def test_concurrent_sessions_get_fresh_namespaces(tmp_path):
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         assert list(pool.map(resolve, range(40))) == list(range(40))
+
+
+def test_partial_overrides_preserve_trusted_siblings_and_mask_only_replaced_values():
+    base = {
+        "$merge": {"deep": ["options"]},
+        "options": {
+            "computed": {"$code": "CONFIG['options']['level'] * 2"},
+            "masked": {"$code": "1/0"},
+            "level": 1,
+            "other": {"$raw": {"$code": "literal"}},
+        },
+        "total": {"$code": "CONFIG['options']['level'] + CONFIG['options']['extra']"},
+    }
+    data = {"$code": "1/0", "$template": "literal", "$variants": [{}], "$raw": 2}
+    result = resolve_request_config(
+        base,
+        {"options": {"level": 5, "masked": None, **data}},
+        session_overrides={"options": {"extra": 3, "payload": {"$code": "1/0"}}},
+    )
+    assert result == {
+        "options": {
+            "level": 5,
+            "masked": None,
+            "computed": 10,
+            "other": {"$code": "literal"},
+            "extra": 3,
+            "payload": {"$code": "1/0"},
+            **data,
+        },
+        "total": 8,
+    }
+
+
+def test_merge_keeps_trusted_nodes_atomic_and_memoizes_the_merged_input(tmp_path):
+    path = _document(
+        tmp_path,
+        {
+            "$merge": "deep",
+            "options": {"first": 2, "second": 3},
+            "product": {
+                "$code": "CONFIG['options']['first'] * CONFIG['options']['second']",
+                "memoize_on": ["options"],
+            },
+            "unused": {"$code": "1/0"},
+            "native": {"$raw": {"$code": "1/0"}},
+        },
+    )
+    app = AgentApplication(str(path), str(tmp_path / "sessions"))
+    try:
+        _, base, session = app.create_session("demo", overrides={"unused": None})
+        for second in (4, 5, 4):
+            effective = app.resolve_effective_config(
+                base,
+                session,
+                {
+                    "options": {"second": second},
+                    "unused": {"safe": True},
+                    "native": {"replaced": True},
+                },
+            )
+            assert effective["product"] == 2 * second
+            assert effective["unused"] == {"safe": True}
+            assert effective["native"] == {"replaced": True}
+    finally:
+        app.close()

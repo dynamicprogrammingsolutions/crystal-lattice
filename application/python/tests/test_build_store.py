@@ -88,19 +88,37 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Store:
 
 
 def build_fake(
-    repo: Path, commit: str, target: str, content: bytes = b"archive"
+    repo: Path,
+    commit: str,
+    target: str,
+    content: bytes = b"archive",
+    *,
+    installer: bool = True,
 ) -> Path:
-    """What ``release_cli.py build`` leaves behind, for one target."""
+    """What ``release_cli.py build`` leaves behind, for one target: its
+    archive and record, and for a Windows target its installer too (as every
+    build from 0.2.8 does; ``installer=False`` stands in for an older one)."""
 
     version = "0.2.5"
-    name = (
-        f"crystal-lattice-python-runtime-v{version}-{target}"
-        f"{release_base.TARGETS[target].suffix}"
-    )
+    target_info = release_base.TARGETS[target]
+    name = f"crystal-lattice-python-runtime-v{version}-{target}{target_info.suffix}"
     folder = release_base.release_dir(repo, commit) / target
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / name
     archive.write_bytes(content)
+    installer_entry = {}
+    if installer and target_info.platform == "windows":
+        from windows_installer import installer_name
+
+        setup = folder / installer_name(version, target_info)
+        setup.write_bytes(b"installer")
+        installer_entry = {
+            "installer": {
+                "name": setup.name,
+                "sha256": hashlib.sha256(b"installer").hexdigest(),
+                "bytes": len(b"installer"),
+            }
+        }
     release_base.write_json(
         folder / "record.json",
         {
@@ -113,6 +131,7 @@ def build_fake(
                 "sha256": hashlib.sha256(content).hexdigest(),
                 "bytes": len(content),
             },
+            **installer_entry,
             "builder": {"environment": "local", "via": None},
             "built_at": "2026-12-24T23:19:27+00:00",
             "scenarios": [{"name": "archive", "result": "passed", "seconds": 1.0}],
@@ -146,7 +165,8 @@ def test_what_counts_as_built_is_stored_with_its_record(store: Store) -> None:
     # Version 1 of the CLI, which a workflow installs, knows no pager option.
     assert "--no-cli-pager" not in store.log.read_text()
     uploads = store.uploads()
-    assert len(uploads) == 2 * len(THREE)
+    # Each archive with its record, and the Windows target's installer.
+    assert len(uploads) == 2 * len(THREE) + 1
     assert all("--metadata" in call for call in uploads)
     types = {
         path.name: json.loads(path.read_text())["content_type"]
@@ -444,3 +464,70 @@ def test_a_commit_with_nothing_in_the_store_is_only_missing(store: Store) -> Non
     assert report["tests"] is None
     assert all(state == {"state": "missing"} for state in report["targets"].values())
     assert len(report["targets"]) == 6
+
+
+def test_a_windows_target_is_stored_with_its_installer_and_checked_against_it(
+    store: Store,
+) -> None:
+    """The installer is the archive's sibling (from 0.2.8): it is stored
+    with the archive, a store that lacks it holds the archive only, and one
+    that is not the file the record describes cannot count as built."""
+
+    build_fake(store.repo, COMMIT, "windows-arm64")
+    build_store.put(store.repo, COMMIT, bucket=BUCKET)
+    stored = build_store.stored_record(BUCKET, COMMIT, "windows-arm64")
+    assert stored is not None and "installer" in stored
+    installer = store.object(
+        f"crystal-lattice-cli/{COMMIT}/windows-arm64/"
+        "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe"
+    )
+    assert installer.read_bytes() == b"installer"
+    report = build_store.status(COMMIT, bucket=BUCKET)
+    assert report["targets"]["windows-arm64"]["state"] == "stored"
+    assert report["targets"]["windows-arm64"]["installer"]["name"] == installer.name
+
+    installer.unlink()
+    report = build_store.status(COMMIT, bucket=BUCKET)
+    assert report["targets"]["windows-arm64"]["state"] == "archive only"
+    assert report["complete"] is False
+    assert [
+        item
+        for item in release_cli.missing_of(report)
+        if item.startswith("windows-arm64")
+    ] == ["windows-arm64 (archive only)"]
+
+    # The local file is what is checked before a store takes it.
+    (
+        release_base.release_dir(store.repo, COMMIT) / "windows-arm64" / installer.name
+    ).write_bytes(b"another program")
+    with pytest.raises(
+        release_base.ReleaseError, match="is not the installer its record describes"
+    ):
+        build_store.built_in(
+            release_base.release_dir(store.repo, COMMIT) / "windows-arm64",
+            COMMIT,
+            "windows-arm64",
+        )
+
+
+def test_a_windows_target_built_without_its_installer_is_not_released(
+    store: Store,
+) -> None:
+    """A commit built before the installers were the tool's own (0.2.7)
+    stays in the store as it was, and is named as not releaseable."""
+
+    build_fake(store.repo, COMMIT, "windows-amd64", installer=False)
+    build_store.put(store.repo, COMMIT, bucket=BUCKET)
+    report = build_store.status(COMMIT, bucket=BUCKET)
+    assert report["targets"]["windows-amd64"] == {
+        "state": "stored without its installer",
+        "archive": report["targets"]["windows-amd64"]["archive"],
+        "builder": report["targets"]["windows-amd64"]["builder"],
+        "version": "0.2.5",
+    }
+    assert report["complete"] is False
+    assert [
+        item
+        for item in release_cli.missing_of(report)
+        if item.startswith("windows-amd64")
+    ] == ["windows-amd64 (stored without its installer)"]

@@ -25,7 +25,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 stage="$(mktemp -d -t bridge-sync.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 # Only committed application files: never upload local credentials/runtime data.
-revision=$(git -C "$repo_root" rev-parse HEAD)
+revision=$(git -C "$repo_root" rev-parse --verify "${BRIDGE_DEPLOY_REVISION:-HEAD}^{commit}")
 blueprints=deploy/authentik/blueprints
 if [[ "$target" == authentik ]]; then
   files=(crystal-lattice-login.yaml crystal-bridge.yaml)
@@ -33,7 +33,7 @@ if [[ "$target" == authentik ]]; then
   known="$stage/known"
   for file in "${files[@]}"; do
     path="bridge-elixir/$blueprints/$file"
-    git -C "$repo_root" diff --quiet "$revision" -- "$path" || {
+    git -C "$repo_root" diff --quiet HEAD -- "$path" || {
       echo "Commit changes to $path before deploying Authentik." >&2
       exit 2
     }

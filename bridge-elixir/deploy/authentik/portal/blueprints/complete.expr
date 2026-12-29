@@ -71,6 +71,14 @@ with transaction.atomic():
         return False
     identity = plan.context.get("crystal_identity")
     provider = plan.context.get("crystal_provider")
+    # Password enrollment collected this on the preceding profile page.
+    # Social enrollment still submits its display name with consent.
+    display_name = (
+        fields.get("name") if identity
+        else plan.context.get("prompt_data", {}).get("name")
+    )
+    if not isinstance(display_name, str) or not display_name.strip():
+        return False
     if identity or provider:
         if (
             not identity or provider not in ("apple", "google")
@@ -98,7 +106,7 @@ with transaction.atomic():
     user.attributes["crystal_verified_email"] = mailbox_stamp(
         os.environ["BRIDGE_ADMIN_ACTION_KEY"].encode(), user.uuid, user.email
     )
-    user.name = fields["name"]
+    user.name = display_name
     user.is_active = True
     user.path = "users/bridge"
     if not invited:

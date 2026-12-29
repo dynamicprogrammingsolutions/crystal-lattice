@@ -7,6 +7,8 @@
 #   Visual Studio Build Tools 2022 with the C++ tools of that architecture
 #   and the Windows 11 SDK,
 #   LLVM (clang), which a compiled dependency looks for,
+#   NSIS, which compiles the Windows installers (the tool's own and the
+#   application's),
 #   Rust, with the toolchain pinned in src-tauri/rust-toolchain.toml,
 #   Node.js, with the version in the package's .node-version, as a zip,
 #   without an installer,
@@ -65,7 +67,8 @@ foreach ($line in Get-Content (Join-Path $PSScriptRoot "windows-tools.txt")) {
 }
 $PYTHON_VERSION = $versions["python"]
 $LLVM_VERSION = $versions["llvm"]
-if (-not $PYTHON_VERSION -or -not $LLVM_VERSION) { throw "windows-tools.txt names no python or llvm version" }
+$NSIS_VERSION = $versions["nsis"]
+if (-not $PYTHON_VERSION -or -not $LLVM_VERSION -or -not $NSIS_VERSION) { throw "windows-tools.txt names no python, llvm or nsis version" }
 $pythonDirectory = Join-Path $env:ProgramFiles ("Python" + ($PYTHON_VERSION.Split(".")[0..1] -join ""))
 # Python names its installers amd64 and arm64; Node.js and LLVM say x64.
 $pythonArch = if ($Architecture -eq "arm64") { "arm64" } else { "amd64" }
@@ -74,6 +77,7 @@ $pythonUrl = "https://www.python.org/ftp/python/$PYTHON_VERSION/python-$PYTHON_V
 $llvmMsiUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/LLVM-$LLVM_VERSION-win64.msi"
 $llvmArchiveUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/clang+llvm-$LLVM_VERSION-aarch64-pc-windows-msvc.tar.xz"
 $rustupUrl = "https://static.rust-lang.org/rustup/dist/$rustHost/rustup-init.exe"
+$nsisUrl = "https://prdownloads.sourceforge.net/nsis/nsis-$NSIS_VERSION-setup.exe"
 $nodeUrl = "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-$Architecture.zip"
 
 $visualStudioComponents = @(
@@ -97,6 +101,7 @@ if ($DryRun) {
     if ($hasWinget) { Write-Host "LLVM $LLVM_VERSION through winget" }
     elseif ($Architecture -eq "x64") { Write-Host "LLVM $LLVM_VERSION from $llvmMsiUrl" }
     else { Write-Host "LLVM $LLVM_VERSION from $llvmArchiveUrl" }
+    Write-Host "NSIS $NSIS_VERSION from $nsisUrl"
     exit 0
 }
 
@@ -193,6 +198,18 @@ try {
         & robocopy.exe $extracted (Join-Path $env:ProgramFiles "LLVM") /E /NFL /NDL /NJH /NJS /NP | Out-Null
     }
     Write-Host "clang: $(Test-Path (Join-Path $env:ProgramFiles 'LLVM\bin\clang.exe'))"
+
+    Write-Host "== NSIS $NSIS_VERSION"
+    # makensis compiles the Windows installers: the tool's own, which its
+    # build makes beside each Windows archive, and the application's through
+    # its bundler. The installer is one file for every architecture.
+    $makensis = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
+    if (-not (Test-Path -LiteralPath $makensis)) {
+        $installer = Get-File $nsisUrl (Join-Path $env:TEMP "nsis-setup.exe")
+        $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @("/S")
+        Write-Host "NSIS installer exit code: $($process.ExitCode) (0 is success)"
+    }
+    Write-Host "makensis: $(Test-Path -LiteralPath $makensis)"
 
     Write-Host "== done after $([int]$clock.Elapsed.TotalMinutes) minutes"
     Write-Host "installation path: $installation"

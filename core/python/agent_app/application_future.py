@@ -1304,19 +1304,6 @@ class AgentApplication:
 
         return matches[0]
 
-    def _effective_overrides(
-        self,
-        session_metadata: Dict[str, Any],
-        overrides: Optional[Dict[str, Any]],
-    ) -> Dict[str, Any]:
-        stored_raw = session_metadata.get("overrides")
-        stored = stored_raw if isinstance(stored_raw, dict) else {}
-        if not isinstance(overrides, dict) or not overrides:
-            return stored
-        if not stored:
-            return overrides
-        return {**stored, **overrides}
-
     def _enabled_plugin_ids_for_session(
         self,
         agent_id: str,
@@ -1362,10 +1349,11 @@ class AgentApplication:
         overrides: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        effective_overrides = self._effective_overrides(metadata, overrides)
+        stored = metadata.get("overrides")
         return resolve_request_config(
             base_config,
-            effective_overrides,
+            overrides,
+            session_overrides=stored if isinstance(stored, dict) else None,
             cache=self._runtime_value_cache,
             scope=(str(metadata.get("agent_id", "")), session.session_id),
         )
@@ -3869,13 +3857,7 @@ class AgentApplication:
         if ctx is None:
             raise KeyError(f"Session {session_id!r} not found")
         core, base_config, session = ctx
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = self.resolve_effective_config(
-            base_config, session, overrides
-        )
+        effective_config = self.resolve_effective_config(base_config, session)
         return core.get_session_actions(effective_config)
 
     def _application_action_candidates(
@@ -4460,15 +4442,7 @@ class AgentApplication:
         if loaded is None:
             raise KeyError(f"Session {session_id!r} not found")
         core, base_config, session = loaded
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = self.resolve_effective_config(
-            base_config,
-            session,
-            overrides,
-        )
+        effective_config = self.resolve_effective_config(base_config, session)
 
         elements = self.get_session_application_ui_schema_for_session(
             core,
@@ -4656,13 +4630,7 @@ class AgentApplication:
                 return {**context, "config": dict(context["base_config"])}
             return context
         _core, base_config, session = loaded
-        metadata = session.metadata if isinstance(session.metadata, dict) else {}
-        overrides = metadata.get("overrides")
-        if not isinstance(overrides, dict):
-            overrides = {}
-        effective_config = self.resolve_effective_config(
-            base_config, session, overrides
-        )
+        effective_config = self.resolve_effective_config(base_config, session)
         return self._context.build_session_action_context(
             session=session,
             base_config=base_config,

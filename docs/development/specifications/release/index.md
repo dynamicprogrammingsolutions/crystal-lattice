@@ -55,7 +55,7 @@ Specified elsewhere and referenced, not repeated:
 - [Distribution and first run](../distribution-and-first-run/index.md): the
   forms a product ships in, where it is installed, signing, the first run
 - [CLI distribution](../../../../application/python/docs/development/specifications/cli-distribution/index.md):
-  the tool's archives, installers and scenarios
+  the tool's archives, its Windows installers, and scenarios
 - [Management application](../../../../desktop/crystal-lattice-manage/docs/development/specifications/management-application/index.md):
   the application itself
 - The publishers' pages: `deploy/aws-cli-downloads/README.md` and
@@ -120,13 +120,17 @@ built, and what a product adopting the pattern is advised to follow.
 
 ### The three steps
 
-A product releases with three commands (`REL-001`). `plan` looks and checks
+A commit declares the version it would be released as, in one place, and
+one script bumps it (`REL-037`). A product releases with three commands
+(`REL-001`). `plan` looks and checks
 (`REL-002`): for a commit, the version it declares, every form its release
 needs and where each is built, what the store holds, and whether the commit
 can be released now — naming what is missing, a tag that is taken, a version
-already published, a machine that does not answer. `build` makes and stores
+already published, a machine that does not answer, a commit that is not on
+the origin when GitHub is to build part of it. `build` makes and stores
 what the store lacks (`REL-003`), in the environments a preset names
-(`REL-009`, `REL-010`), with the repository's current command (`REL-011`).
+(`REL-009`, `REL-010`), one after another or together as the preset says
+(`REL-039`), with the repository's current command (`REL-011`).
 `publish` is the deliberate act (`REL-004`): it requires the store to be
 complete, tags the commit (`REL-013`), and the tag starts the release
 (`REL-014`), which verifies every stored file (`REL-016`), publishes
@@ -173,8 +177,14 @@ build number, so both numbers are declared by the commit.
 ### The website
 
 A product's release ends with the website naming the released version, by
-the release itself (`REL-035`). The documentation site follows a rule of its
-own, decided separately (`REL-036`).
+the release itself (`REL-035`). The release publishes the website's release
+documents to the download domain and starts the website's deployment when
+they changed; the website's build fetches the documents from the domain, so
+nothing in a release changes the repository (decided 2026-12-28, `Q-74-1`).
+The site and the documentation deploy
+automatically from the main branch, and can be published from any branch,
+to production or to staging alone; no deployment waits for an approval
+(`REL-036`, decided 2026-12-27).
 
 ## Platform facts
 
@@ -187,12 +197,16 @@ completion state. They decide what a product must provide.
 | GitHub's macOS runners were unavailable for the tool's macOS builds three times on 2026-12-23, and building macOS on GitHub is redundant while a release is driven from a Mac | A product's preset builds its macOS forms on a Mac |
 | Windows installers are checked on Windows | Their check runs on the machine or runner that built them |
 | Linux ARM64 runs natively on ARM hardware or in an emulation container | Its environment is `container` or an ARM machine |
+| A container has no repository of its own, and its image changes for reasons of its own | The commit's tree is copied in as the build starts; the image is rebuilt when its Dockerfile changes, and holds only what the build command needs to run |
 | Apple's App Store Connect refuses a second upload of the same version and build number | A store product declares both numbers in its commit, and its plan asks the channel before building |
 | A push made with a workflow's own token starts no workflow | A workflow that commits to the repository starts what that commit should start by itself |
 | The role the workflows assume trusts the main branch and the version tags only | A build workflow is started from the main branch, for any commit: `build` starts it so; a person who starts it by hand does so from `main` too |
 | A copy from the store fails now and then for no reason the store gives | A fetch is tried again before a form counts as not there, and a form that cannot be fetched is named with the reason |
 | A publication time written into a file makes two publications of one release differ | The time of a version's first publication stays with the version; a repetition writes the bytes it wrote before |
 | A private bucket answers a missing key with "forbidden" to a caller that may not list its prefix | A role that asks whether something is there must be allowed to list it |
+| The main branch takes changes through a pull request with an approval, which a workflow cannot give itself, and GitHub Actions cannot open pull requests in the repository | Nothing in a release changes the repository: what the website shows of a release is published to the download domain, and the website's build fetches it there |
+| Tauri's bundler (2.13) notarizes the application bundle it signed but staples neither the bundle nor a disk image, and does not notarize the image | A product built with Tauri finishes the signing itself: the staple of the bundle, and the image's signature, notarization and staple |
+| Apple's notarization service unpacks an archive a bundle carries and inspects the binaries in it | An archive a product carries inside a bundle for macOS holds only binaries signed with a secure timestamp, or none |
 | A domain behind a cache serves an old file for a while after it changed | A publication waits for the cache before it checks from outside |
 
 ## Ownership

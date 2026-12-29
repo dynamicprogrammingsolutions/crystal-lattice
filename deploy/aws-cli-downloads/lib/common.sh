@@ -200,6 +200,25 @@ crystal-lattice-python-runtime-v${version}-windows-arm64.zip
 EOF
 }
 
+# The Windows installers of a version (setup.exe: the archive and
+# install.ps1 as one program), built with its archives on the Windows hosts
+# that built them, from 0.2.8.
+installer_names_for_version() {
+  local version="$1"
+  cat <<EOF
+crystal-lattice-cli-v${version}-windows-arm64-setup.exe
+crystal-lattice-cli-v${version}-windows-x64-setup.exe
+EOF
+}
+
+# What the publication of a version puts on the domain: the archives and
+# the installers. `latest.txt` names the archives only, so making a version
+# current again reads the archives only.
+release_names_for_version() {
+  archive_names_for_version "$1"
+  installer_names_for_version "$1"
+}
+
 content_type_for_path() {
   case "$1" in
     *.dmg) printf '%s\n' "application/x-apple-diskimage" ;;
@@ -213,6 +232,7 @@ content_type_for_path() {
     *.sh) printf '%s\n' "text/x-shellscript; charset=utf-8" ;;
     *.ps1) printf '%s\n' "text/plain; charset=utf-8" ;;
     *.txt) printf '%s\n' "text/plain; charset=utf-8" ;;
+    *.yaml) printf '%s\n' "text/yaml; charset=utf-8" ;;
     *) printf '%s\n' "application/octet-stream" ;;
   esac
 }
@@ -220,9 +240,39 @@ content_type_for_path() {
 cache_control_for_path() {
   case "$1" in
     *.zip|*.tar.gz|*.dmg|*.exe|*.deb|*.AppImage|*.sha256|*.json) printf '%s\n' "public, max-age=31536000, immutable" ;;
-    install.sh|install.ps1|latest.txt|latest.json) printf '%s\n' "public, max-age=60" ;;
+    install.sh|install.ps1|latest.txt|latest.json|website-release.yaml) printf '%s\n' "public, max-age=60" ;;
     *) printf '%s\n' "public, max-age=300" ;;
   esac
+}
+
+# Publish the document the website reads when it is built, under the prefix
+# of "base_url" as website-release.yaml. Unlike a released file it is
+# overwritten by every release, so it has no immutability rule; its cache
+# lifetime is a minute, and the cache is invalidated anyway. The last line
+# says whether the domain served these bytes before ("same") or not
+# ("changed"): a caller that starts the website's deployment starts it only
+# when something changed.
+publish_website_release() {
+  local bucket="$1" distribution_id="$2" base_url="$3" file="$4"
+  local without_scheme="${base_url#*://}"
+  local prefix="${without_scheme#*/}"
+  [ "$prefix" != "$without_scheme" ] || prefix=""
+  local key="website-release.yaml"
+  [ -z "$prefix" ] || key="${prefix%/}/website-release.yaml"
+  local before="" after
+  before="$(curl -fsSL --max-time 30 "$base_url/website-release.yaml" 2>/dev/null \
+    | shasum -a 256 | cut -d' ' -f1 || true)"
+  after="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+  aws_out s3 cp "$file" "s3://$bucket/$key" \
+    --content-type "$(content_type_for_path "$file")" \
+    --cache-control "$(cache_control_for_path "$file")" >/dev/null
+  invalidate_download_paths "$distribution_id" "/$key"
+  log_detail "published: $base_url/website-release.yaml"
+  if [ -n "$before" ] && [ "$before" = "$after" ]; then
+    printf 'same\n'
+  else
+    printf 'changed\n'
+  fi
 }
 
 invalidate_download_paths() {

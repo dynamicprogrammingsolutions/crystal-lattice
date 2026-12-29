@@ -27,7 +27,6 @@ from build_crystal_lattice_binary import (
     read_project_version,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "application" / "python"
 APP_PACKAGE_DIR = APP_DIR / "agent_terminal_app"
@@ -84,6 +83,16 @@ def main() -> None:
         action="store_true",
         help="build the package directory but do not create a release archive",
     )
+    parser.add_argument(
+        "--signing-identity",
+        default=None,
+        help=(
+            "on macOS, sign the code in the package that is not signed for "
+            "distribution with this identity (a Developer ID Application "
+            "identity), before it is archived: an application that carries "
+            "the archive can then be notarized"
+        ),
+    )
     args = parser.parse_args()
 
     path = build_python_runtime_package(
@@ -94,6 +103,7 @@ def main() -> None:
         python_runtime=args.python_runtime,
         install_dependencies=not args.skip_dependency_install,
         create_release_archive=not args.no_archive,
+        signing_identity=args.signing_identity,
     )
     print(f"Created bundled-Python package: {path}")
 
@@ -107,6 +117,7 @@ def build_python_runtime_package(
     python_runtime: Path | None = None,
     install_dependencies: bool = True,
     create_release_archive: bool = True,
+    signing_identity: str | None = None,
 ) -> Path:
     version = version or read_project_version()
     platform_name = normalize_platform(platform_name or platform.system())
@@ -136,6 +147,19 @@ def build_python_runtime_package(
         install_preinstalled_default_plugins(package_dir)
 
     verify_package_tree(package_dir)
+
+    if signing_identity:
+        # Before archiving, so that the archive holds signed code: Apple's
+        # notarization service unpacks an archive an application carries and
+        # refuses the application for one unsigned library in it.
+        from code_signing import sign_runtime_binaries
+
+        # The build isolates HOME; the identity's key is in the user's own
+        # keychain, so the build names the user's home before it changes it.
+        home = os.environ.get("CRYSTAL_SIGNING_HOME") or None
+        sign_runtime_binaries(
+            package_dir, signing_identity, home=Path(home) if home else None
+        )
 
     if not create_release_archive:
         return package_dir

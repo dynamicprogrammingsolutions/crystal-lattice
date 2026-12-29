@@ -6,11 +6,11 @@ Windows installers to the shared download domain, which
 [`deploy/aws-cli-downloads`](../aws-cli-downloads/README.md) runs:
 one bucket, one CloudFront distribution, one domain, a prefix per product.
 
-| Product                                                   | Prefix                                                             | Index                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------ |
-| The command-line tool's archives and install scripts      | `crystal-lattice-cli/`                                             | `latest.txt` (the release tag) |
-| Crystal Lattice Desktop                                   | `crystal-lattice-desktop/`                                         | `latest.txt`                   |
-| Crystal Lattice Manage, and the tool's Windows installers | `crystal-lattice-manage/` (the installers: `crystal-lattice-cli/`) | `latest.json`                  |
+| Product                                              | Prefix                     | Index                          |
+| ---------------------------------------------------- | -------------------------- | ------------------------------ |
+| The command-line tool's archives and install scripts | `crystal-lattice-cli/`     | `latest.txt` (the release tag) |
+| Crystal Lattice Desktop                              | `crystal-lattice-desktop/` | `latest.txt`                   |
+| Crystal Lattice Manage                               | `crystal-lattice-manage/`  | `latest.json`                  |
 
 Production is `https://download.crystallattice.dev`; the testing profile is
 `https://download.crystallattice.dev.dynamicprogrammingsolutions.com`.
@@ -21,18 +21,18 @@ Files are named after the version, the system and the form, so that a file
 never changes under its name:
 
 ```text
-crystal-lattice-manage-v0.2.5-macos-universal.dmg
-crystal-lattice-manage-v0.2.5-macos-universal-with-cli.dmg
-crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe
-crystal-lattice-manage-v0.2.5-windows-arm64-with-cli-setup.exe
-crystal-lattice-manage-v0.2.5-windows-x64-setup.exe
-crystal-lattice-manage-v0.2.5-windows-x64-with-cli-setup.exe
-crystal-lattice-manage-v0.2.5-linux-arm64.deb
-crystal-lattice-manage-v0.2.5-linux-arm64.AppImage
-crystal-lattice-manage-v0.2.5-linux-x64.deb
-crystal-lattice-manage-v0.2.5-linux-x64.AppImage
-crystal-lattice-manage-v0.2.5-macos-universal.dmg.sha256          (one per file)
-crystal-lattice-manage-v0.2.5-metadata.json
+crystal-lattice-manage-v0.2.7-macos-universal.dmg
+crystal-lattice-manage-v0.2.7-macos-universal-with-cli.dmg
+crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe
+crystal-lattice-manage-v0.2.7-windows-arm64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.7-windows-x64-setup.exe
+crystal-lattice-manage-v0.2.7-windows-x64-with-cli-setup.exe
+crystal-lattice-manage-v0.2.7-linux-arm64.deb
+crystal-lattice-manage-v0.2.7-linux-arm64.AppImage
+crystal-lattice-manage-v0.2.7-linux-x64.deb
+crystal-lattice-manage-v0.2.7-linux-x64.AppImage
+crystal-lattice-manage-v0.2.7-macos-universal.dmg.sha256          (one per file)
+crystal-lattice-manage-v0.2.7-metadata.json
 latest.txt
 latest.json
 ```
@@ -46,33 +46,26 @@ not signed, and every file with its size, its digest and its link:
 ```json
 {
   "product": "crystal-lattice-manage",
-  "version": "0.2.5",
-  "tag": "crystal-lattice-manage-v0.2.5",
+  "version": "0.2.7",
+  "tag": "crystal-lattice-manage-v0.2.7",
   "cli_version": "0.2.5",
   "files": [
     {
-      "name": "crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe",
+      "name": "crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe",
       "target": "windows-arm64",
       "form": "app",
       "bytes": 95900000,
       "sha256": "…",
-      "url": "https://download.crystallattice.dev/crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-arm64-setup.exe"
+      "url": "https://download.crystallattice.dev/crystal-lattice-manage/crystal-lattice-manage-v0.2.7-windows-arm64-setup.exe"
     }
   ]
 }
 ```
 
-The tool's Windows installers, which only a Windows machine builds, are
-published next to the tool's archives:
-
-```text
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-x64-setup.exe
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-installers.json
-```
-
-They are not named in the tool's own `latest.txt` or in its release metadata:
-those belong to the workflow that builds the tool's archives.
+The tool's Windows `setup.exe` installers are the tool's own release's from
+0.2.8 (`deploy/aws-cli-downloads/`); until 0.2.5's they were published by
+hand from here, and the files of 0.2.5 remain on the domain under the tool's
+prefix.
 
 ## Before the first publication
 
@@ -99,7 +92,6 @@ build/release/0.2.5/
   macos/app/            manifest.json and the files it names
   macos/app-with-cli/
   windows-arm64/app/    …
-  windows-amd64/cli/    the tool's installers (the form cli)
 ```
 
 Then, with a version that every manifest names:
@@ -108,23 +100,27 @@ Then, with a version that every manifest names:
 # Looks first: verifies, stages, prints every command, sends nothing.
 deploy/aws-manage-downloads/publish-assets.sh \
   --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
-  --version 0.2.5 --kind manage --profile test --dry-run
+  --version 0.2.5 --profile test --dry-run
 
 ALLOW_AWS_DEPLOY=1 deploy/aws-manage-downloads/publish-assets.sh \
   --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
-  --version 0.2.5 --kind manage --profile test \
+  --version 0.2.5 --profile test \
   --source-commit "$(git rev-parse HEAD)" --allow-unsigned
 
 deploy/aws-manage-downloads/smoke.sh --profile test --version 0.2.5
 ```
 
 The same with `--profile prod` publishes. `--allow-unsigned` is needed only
-while the installers are not signed; the metadata and the index say so.
+while the installers are not signed; the metadata and the index say so. The
+Mac image's signature is read with `codesign` and Gatekeeper, which exist
+only on a Mac: the planner checks it there, and elsewhere takes the
+statement its manifest carries, written by the build on the Mac that made
+the image; a manifest without one is "not checked, which only a Mac can",
+and is named unsigned.
 
-The tool's Windows installers are published from the same directory with
-`--kind cli`, which reads the form `cli` of `windows-arm64` and
-`windows-amd64` and writes to the tool's prefix.
-
+Only the application is published from here (`--kind` is gone: the tool's
+installers, once a `cli` form of the Windows targets, are made by the tool's
+own build).
 What the publisher refuses:
 
 - a file that differs from its manifest, by size or digest;
@@ -169,8 +165,11 @@ The job is the release workflow's (`.github/workflows/release-crystal-lattice-ma
 the tagged commit's forms from the build store, verifies each against its
 record, and runs `publish-assets.sh` with `--bucket`, `--distribution-id`
 and `--base-url` taken from the variables; then `smoke.sh` checks the public
-downloads, and the website's release metadata is written from what the
-domain serves. The forms are built by
+downloads, and the website's two release documents are written from what
+the domains serve and published to the download domain as
+`website-release.yaml` under each product's prefix, where the website's
+build fetches them (`deploy/aws-cli-downloads/publish-website-release.sh`).
+The forms are built by
 `.github/workflows/build-crystal-lattice-manage.yml`, which starts on demand
 only (`npm run manage:release:build`), never on a push.
 

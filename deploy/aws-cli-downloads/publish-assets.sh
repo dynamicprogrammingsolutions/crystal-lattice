@@ -25,7 +25,8 @@ Usage:
   ALLOW_AWS_DEPLOY=1 deploy/aws-cli-downloads/publish-assets.sh [common options] [options]
 
 Options:
-  --assets-dir DIR             Directory containing release archives.
+  --assets-dir DIR             Directory containing the release's archives
+                               and Windows installers.
   --version VERSION            Version without tag prefix. Defaults to pyproject version.
   --bucket BUCKET              Upload bucket, bypassing stack output lookup.
   --prefix PREFIX              Upload prefix, bypassing stack output lookup.
@@ -105,7 +106,8 @@ run_or_print() {
 
 paths=()
 if [ "$CURRENT_ONLY" -eq 1 ]; then
-  # Only what is published can be made current: the six archives are there.
+  # Only what is published can be made current: the six archives are there
+  # (latest.txt names no installer).
   while IFS= read -r name; do
     run_or_print aws --region "$REGION" s3api head-object \
       --bucket "$bucket" --key "${prefix}/${name}"
@@ -117,7 +119,7 @@ else
       echo "Missing release asset: $ASSETS_DIR/$name" >&2
       missing=1
     fi
-  done < <(archive_names_for_version "$VERSION")
+  done < <(release_names_for_version "$VERSION")
   [ "$missing" -eq 0 ] || exit 1
 fi
 if [ "$SKIP_INSTALLER" -eq 0 ]; then
@@ -158,7 +160,7 @@ if [ "$CURRENT_ONLY" -eq 0 ]; then
       --content-type "$(content_type_for_path "$name")" \
       --cache-control "$(cache_control_for_path "$name")"
     paths+=("/${prefix}/${name}")
-  done < <(archive_names_for_version "$VERSION")
+  done < <(release_names_for_version "$VERSION")
 fi
 
 if [ "$KEEP_CURRENT" -eq 1 ]; then

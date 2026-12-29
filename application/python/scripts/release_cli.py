@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,13 @@ REPOSITORY_SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 if str(REPOSITORY_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_SCRIPTS))
 
+from build_container import (  # noqa: E402  # after the repository's scripts
+    ContainerError,
+    docker_command,
+    ensure_image,
+)
+from code_signing import SigningError, signing_identity  # noqa: E402
+from windows_installer import build_installer, installer_name  # noqa: E402
 from build_machine import (  # noqa: E402  # after the repository's scripts
     Machine,
     MachineError,
@@ -58,15 +66,18 @@ from release_base import (  # noqa: E402
     ROOT,
     TARGETS,
     TARGET_NAMES,
+    Lane,
     ReleaseError,
     Target,
     cache_dir,
     commit_of,
+    commit_on_origin as commit_is_on_origin,
     fetch_text,
     git,
     locate_archive,
     release_checks,
     release_dir,
+    run_lanes,
     resolve_commit,
     sha256_of,
     version_of,
@@ -261,6 +272,7 @@ def make_record(
     archive: Path,
     builder: dict[str, str | None],
     scenarios: list[dict[str, Any]],
+    installer: Path | None = None,
 ) -> dict[str, Any]:
     return {
         "schema": 1,
@@ -272,6 +284,19 @@ def make_record(
             "sha256": sha256_of(archive),
             "bytes": archive.stat().st_size,
         },
+        # A Windows target's `setup.exe`, made from the archive beside it
+        # (from the commits that make it: none before 0.2.8).
+        **(
+            {
+                "installer": {
+                    "name": installer.name,
+                    "sha256": sha256_of(installer),
+                    "bytes": installer.stat().st_size,
+                }
+            }
+            if installer is not None
+            else {}
+        ),
         "builder": builder,
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "scenarios": scenarios,
@@ -290,7 +315,11 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
     # A record of an earlier build must not outlive the archive it described.
     (output / RECORD_NAME).unlink(missing_ok=True)
-    progress = StepLogger(total_steps=4 + len(target.scenarios))
+    progress = StepLogger(
+        total_steps=4
+        + len(target.scenarios)
+        + (1 if target.platform == "windows" else 0)
+    )
     # On a machine the commit's tree is already there; here it is checked
     # out into a scratch worktree.
     source = Path(args.source).resolve() if args.source else checkout(repo, commit)
@@ -300,6 +329,22 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
             target.python, cache_dir(repo, "uv-python"), progress
         )
         builder = describe_builder(runtime, args.environment)
+
+        # On a Mac with the release key named, the code in the package is
+        # signed before it is archived: an application that carries the
+        # archive can then be notarized (Apple's service looks inside it).
+        identity = None
+        if target.name.startswith("darwin") and sys.platform == "darwin":
+            try:
+                identity = signing_identity()
+            except SigningError as error:
+                raise ReleaseError(str(error)) from error
+            if identity:
+                builder["runtime_signing_identity"] = identity
+                progress.detail(
+                    "the code in the package is signed with the release identity "
+                    "before it is archived"
+                )
 
         progress.step(f"Building the archive of {target.name} from {commit[:12]}")
         with tempfile.TemporaryDirectory(prefix="crystal-release-build-") as temporary:
@@ -315,8 +360,23 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
                 progress=progress,
                 root=source,
                 pip_cache=cache_dir(repo, "pip-cache"),
+                signing_identity=identity,
             )
         archive = locate_archive(output, target)
+        installer = None
+        if target.platform == "windows":
+            # The one-line PowerShell installer and the setup.exe are both
+            # offered, and both made when the tool is released: the setup.exe
+            # is the archive and install.ps1 as one program, compiled here,
+            # on the host that made the archive.
+            progress.step(f"Building the Windows installer of {target.name}")
+            installer = build_installer(
+                archive,
+                target=target,
+                source=source,
+                output=output,
+                log=progress.detail,
+            )
         # The unpacked package stays in the scratch checkout; the scenarios
         # use the archive.
         shutil.rmtree(source / "build" / ARCHIVE_PACKAGE, ignore_errors=True)
@@ -340,11 +400,15 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
             archive=archive,
             builder=builder,
             scenarios=scenarios,
+            installer=installer,
         )
         record_path = output / RECORD_NAME
         record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         progress.detail(f"archive: {archive}")
         progress.detail(f"sha256: {record['archive']['sha256']}")
+        if installer is not None:
+            progress.detail(f"installer: {installer}")
+            progress.detail(f"sha256: {record['installer']['sha256']}")
         progress.detail(f"record: {record_path}")
         return {"archive": str(archive), "record": record}
     finally:
@@ -565,7 +629,7 @@ TOOLING_REF = "main"
 TAG_PREFIX = "crystal-lattice-cli-v"
 # What this command can do itself; a preset may name more (the loader knows
 # the format), and the driver says so when it meets one it cannot do yet.
-AVAILABLE_ENVIRONMENTS = ("local", "github", "machine")
+AVAILABLE_ENVIRONMENTS = ("local", "github", "machine", "container")
 RUN_DISCOVERY_ATTEMPTS = 30
 RUN_DISCOVERY_SECONDS = 10
 DOWNLOAD_VARIABLES = (
@@ -744,7 +808,11 @@ def current_version_at(base_url: str) -> str | None:
 def machine_answers(machine: Machine) -> str | None:
     """Nothing when the machine answers over SSH; a complaint when it does
     not. The address stays out of the complaint's first words: it is named
-    by the machine's own settings."""
+    by the machine's own settings.
+
+    The login runs no command: whether SSH admits the account is the whole
+    question, and no command is the same on every shell (``true`` is not a
+    command on Windows, whose machines this probe called "not answering")."""
 
     try:
         answered = subprocess.run(
@@ -754,8 +822,8 @@ def machine_answers(machine: Machine) -> str | None:
                 "BatchMode=yes",
                 "-o",
                 "ConnectTimeout=5",
-                "true",
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=40,
@@ -801,6 +869,12 @@ def preflight(
                     f"(or CRYSTAL_LATTICE_{named.platform.upper()}_BUILD_HOST and _USER)"
                 )
             return machine_answers(machine)
+        if where == "container":
+            try:
+                docker_command()
+            except ContainerError as error:
+                return str(error)
+            return None
         return f"the {where} environment does not build the tool yet"
 
     return release_checks(
@@ -814,6 +888,7 @@ def preflight(
         current_version=lambda: current_version_at(base),
         to_build=to_build,
         probe=probe,
+        commit_on_origin=lambda: commit_is_on_origin(repo, commit),
     )
 
 
@@ -876,6 +951,7 @@ def plan_of(
         "preset": {
             "name": chosen.name,
             "description": chosen.description,
+            "parallel": chosen.parallel,
         },
         "targets": planned,
         "matrix": {"include": matrix},
@@ -970,11 +1046,36 @@ def watch_run(slug: str, workflow: str, run_id: str) -> None:
     watched = subprocess.run(
         ["gh", "run", "watch", run_id, "--repo", slug, "--exit-status"]
     )
-    if watched.returncode != 0:
+    if watched.returncode == 0:
+        return
+    # The watch itself can fail — this machine lost its network on
+    # 2026-12-28 while a run went on to succeed — so the run is asked.
+    url = f"https://github.com/{slug}/actions/runs/{run_id}"
+    asked = gh(
+        "run",
+        "view",
+        run_id,
+        "--repo",
+        slug,
+        "--json",
+        "status,conclusion",
+        check=False,
+    )
+    if asked.returncode != 0:
         raise ReleaseError(
-            f"the run of {workflow} ended with a failure: "
-            f"https://github.com/{slug}/actions/runs/{run_id}"
+            f"the run of {workflow} could not be followed (GitHub did not answer: "
+            f"{(asked.stderr or '').strip()[-120:]}): what it stored is what counts "
+            f"— build again, and look at {url}"
         )
+    import json
+
+    try:
+        state = json.loads(asked.stdout or "{}")
+    except json.JSONDecodeError:
+        state = {}
+    if state.get("conclusion") == "success":
+        return
+    raise ReleaseError(f"the run of {workflow} ended with a failure: {url}")
 
 
 def plan(args: argparse.Namespace) -> dict[str, Any]:
@@ -1034,10 +1135,10 @@ def status(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
-    """The driver: build the preset's local targets here and its machine
-    targets on their machines, store them, have the build workflow build its
-    GitHub targets for the same commit, and say what the store holds
-    afterwards."""
+    """The driver: build the preset's local targets here, its container
+    targets in the Linux container, and its machine targets on their
+    machines, store them, have the build workflow build its GitHub targets
+    for the same commit, and say what the store holds afterwards."""
 
     repo = Path(args.repo).resolve()
     commit = resolve_commit(repo, args.sha)
@@ -1064,39 +1165,136 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
     here = [name for name in todo if planned["targets"][name]["where"] == "local"]
     there = [name for name in todo if planned["targets"][name]["where"] == "github"]
+    inside = [name for name in todo if planned["targets"][name]["where"] == "container"]
+    if there and not args.dry_run and not commit_is_on_origin(repo, commit):
+        raise ReleaseError(
+            f"{commit[:12]} is not on the origin, and GitHub builds "
+            + ", ".join(there)
+            + " from there: push the commit before building"
+        )
     elsewhere = [
         name for name in todo if planned["targets"][name]["where"] == "machine"
     ]
-    for name in here:
-        if args.dry_run:
+    if args.dry_run:
+        containers: dict[str, Any] = {}
+        for name in here:
             print(f"{name}: would build here from {commit[:12]}")
-            continue
-        build(build_arguments(target=name, sha=commit, repo=repo, environment="local"))
-    machines: dict[str, Any] = {}
-    for name in elsewhere:
-        target = TARGETS[name]
-        machine = machine_for_target(target, args)
+        for name in inside:
+            containers[name] = build_in_container(
+                repo, commit, TARGETS[name], dry_run=True
+            )
+        machines: dict[str, Any] = {}
+        for name in elsewhere:
+            machine = machine_for_target(TARGETS[name], args)
+            if machine is None:
+                raise ReleaseError(
+                    f"{name} is built on a machine: give --machine user@host (or "
+                    f"CRYSTAL_LATTICE_{TARGETS[name].platform.upper()}_BUILD_HOST and _USER)"
+                )
+            machines[name] = build_on_machine(
+                repo, commit, TARGETS[name], machine, dry_run=True
+            )
+        workflow = (
+            _github_lane(args, planned, repo, commit, bucket, there)()
+            if there
+            else None
+        )
+        return {
+            "commit": commit,
+            "planned": planned,
+            "machines": machines,
+            "containers": containers,
+            "workflow": workflow,
+        }
+
+    def store(targets: list[str]) -> None:
+        # What an environment built goes to the store when that environment
+        # is done; GitHub's targets are stored by its workflow.
+        if targets:
+            import build_store
+
+            build_store.put(repo, commit, bucket=bucket, targets=targets, log=print)
+
+    def local_lane() -> list[str]:
+        # One after another: the local targets share the checkout and the caches.
+        for name in here:
+            build(
+                build_arguments(target=name, sha=commit, repo=repo, environment="local")
+            )
+        store(here)
+        return here
+
+    def container_lane(name: str) -> dict[str, Any]:
+        built = build_in_container(repo, commit, TARGETS[name])
+        store([name])
+        return built
+
+    def machine_lane(name: str) -> dict[str, Any]:
+        machine = machine_for_target(TARGETS[name], args)
         if machine is None:
             raise ReleaseError(
                 f"{name} is built on a machine: give --machine user@host (or "
-                f"CRYSTAL_LATTICE_{target.platform.upper()}_BUILD_HOST and _USER)"
+                f"CRYSTAL_LATTICE_{TARGETS[name].platform.upper()}_BUILD_HOST and _USER)"
             )
-        machines[name] = build_on_machine(
-            repo, commit, target, machine, dry_run=args.dry_run
-        )
-    # What was built here and on the machines goes to the store; GitHub's
-    # targets are stored by its workflow.
-    made = [*here, *sorted(machines)]
-    if made and not args.dry_run:
-        import build_store
+        built = build_on_machine(repo, commit, TARGETS[name], machine)
+        store([name])
+        return built
 
-        build_store.put(repo, commit, bucket=bucket, targets=made, log=print)
-    workflow: dict[str, Any] | None = None
-    if there:
-        slug = github_repo(repo)
-        workflow = dispatch(
+    # One environment at a time, in the order of the first releases: here,
+    # in the container, on the machines, then GitHub, which is followed to
+    # its end. Together (the preset's ``parallel``): at once, GitHub first,
+    # since it takes the longest and nothing waits for it before building
+    # elsewhere.
+    lanes: list[Lane] = []
+    if here:
+        lanes.append(("local", local_lane))
+    lanes.extend(
+        (f"container:{name}", partial(container_lane, name)) for name in inside
+    )
+    lanes.extend((f"machine:{name}", partial(machine_lane, name)) for name in elsewhere)
+    github: Lane | None = (
+        ("github", _github_lane(args, planned, repo, commit, bucket, there))
+        if there
+        else None
+    )
+    together = bool(planned["preset"].get("parallel")) and not getattr(
+        args, "sequential", False
+    )
+    ordered = (
+        ([github, *lanes] if github else lanes)
+        if together
+        else [*lanes, *([github] if github else [])]
+    )
+    done = run_lanes(
+        ordered, together=together, lane_dir=release_dir(repo, commit) / "lanes"
+    )
+    made = [*sorted(inside), *sorted(elsewhere), *here]
+    return {
+        "commit": commit,
+        "built_here": here,
+        "built_in_containers": {name: done[f"container:{name}"] for name in inside},
+        "built_on_machines": {name: done[f"machine:{name}"] for name in elsewhere},
+        "stored": made,
+        "workflow": done.get("github"),
+        "store": store_report(commit, bucket) if not args.no_wait else None,
+    }
+
+
+def _github_lane(
+    args: argparse.Namespace,
+    planned: dict[str, Any],
+    repo: Path,
+    commit: str,
+    bucket: str,
+    there: list[str],
+) -> Callable[[], dict[str, Any]]:
+    """The lane that starts the build workflow for the GitHub targets and,
+    unless told not to, follows it to its end."""
+
+    def start() -> dict[str, Any]:
+        return dispatch(
             BUILD_WORKFLOW,
-            slug,
+            github_repo(repo),
             commit,
             {
                 "sha": commit,
@@ -1107,26 +1305,15 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             before=(
                 []
                 if args.dry_run
-                else run_ids(BUILD_WORKFLOW, slug, commit, "workflow_dispatch")
+                else run_ids(
+                    BUILD_WORKFLOW, github_repo(repo), commit, "workflow_dispatch"
+                )
             ),
             dry_run=args.dry_run,
             watch=not args.no_wait,
         )
-    if args.dry_run:
-        return {
-            "commit": commit,
-            "planned": planned,
-            "machines": machines,
-            "workflow": workflow,
-        }
-    return {
-        "commit": commit,
-        "built_here": here,
-        "built_on_machines": machines,
-        "stored": made,
-        "workflow": workflow,
-        "store": store_report(commit, bucket) if not args.no_wait else None,
-    }
+
+    return start
 
 
 def release(args: argparse.Namespace) -> dict[str, Any]:
@@ -1212,6 +1399,20 @@ def expected_archives(version: str) -> list[str]:
     )
 
 
+def expected_installers(version: str) -> list[str]:
+    """The Windows installers of a release: one per Windows target."""
+
+    return sorted(
+        installer_name(version, target)
+        for target in TARGETS.values()
+        if target.platform == "windows"
+    )
+
+
+def expected_assets(version: str) -> list[str]:
+    return sorted([*expected_archives(version), *expected_installers(version)])
+
+
 def assets_to_send(
     tag: str, assets: Path, names: list[str], slug: str, *, dry_run: bool
 ) -> list[str]:
@@ -1237,14 +1438,16 @@ def assets_to_send(
 def release_on_github(
     tag: str, assets: Path, slug: str, *, draft: bool, dry_run: bool
 ) -> dict[str, Any]:
-    """The GitHub Release with the six archives, created as a draft, filled,
-    checked, and published unless ``draft``."""
+    """The GitHub Release with the six archives and the two Windows
+    installers, created as a draft, filled, checked, and published unless
+    ``draft``."""
 
-    expected = expected_archives(tag[len(TAG_PREFIX) :])
+    expected = expected_assets(tag[len(TAG_PREFIX) :])
     held = sorted(path.name for path in assets.iterdir() if path.is_file())
     if held != expected:
         raise ReleaseError(
-            f"the archives at hand are {held}, not the six of the tag: {expected}"
+            f"the files at hand are {held}, not the six archives and the two "
+            f"installers of the tag: {expected}"
         )
     commands: list[list[str]] = []
 
@@ -1298,7 +1501,8 @@ def release_on_github(
         )
         if published != expected:
             raise ReleaseError(
-                f"the GitHub Release {tag} holds {published}, not the six archives"
+                f"the GitHub Release {tag} holds {published}, not the six archives "
+                "and the two installers"
             )
     if not draft:
         call("release", "edit", tag, "--repo", slug, "--draft=false", "--latest")
@@ -1352,9 +1556,9 @@ def downloads_command(
 
 
 def publish(args: argparse.Namespace) -> dict[str, Any]:
-    """What the release workflow runs: take the commit's six archives from
-    the store, verify them, give them the GitHub Release, and publish them
-    to the download domain. ``--draft`` stops before the release is
+    """What the release workflow runs: take the commit's six archives and
+    two Windows installers from the store, verify them, give them the
+    GitHub Release, and publish them to the download domain. ``--draft`` stops before the release is
     published and before the domain is touched."""
 
     import build_store
@@ -1392,13 +1596,15 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
         raise ReleaseError(
             f"the archives in the store declare {verified['version']}, the tag {version}"
         )
-    # The publisher takes the six archives in one folder.
+    # The GitHub Release and the publisher take the files in one folder.
     assets = destination / "publish"
     shutil.rmtree(assets, ignore_errors=True)
     assets.mkdir(parents=True)
     for target in TARGET_NAMES:
-        archive = build_store.built_in(destination / target, commit, target).archive
-        shutil.copyfile(archive, assets / archive.name)
+        built = build_store.built_in(destination / target, commit, target)
+        shutil.copyfile(built.archive, assets / built.archive.name)
+        if built.installer is not None:
+            shutil.copyfile(built.installer, assets / built.installer.name)
     slug = args.github_repo or github_repo(repo)
     on_github = release_on_github(
         args.tag, assets, slug, draft=args.draft, dry_run=args.dry_run
@@ -1488,11 +1694,14 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
 #: The command's own files, laid over the commit's tree on a machine: the
 #: command is today's, whatever commit it builds.
 TOOLING = (
+    "scripts/code_signing.py",
+    "application/python/scripts/windows_installer.py",
     "application/python/scripts/release_cli.py",
     "application/python/scripts/release_base.py",
     "application/python/scripts/build_store.py",
     "application/python/scripts/build_runtime_archive.py",
     "application/python/scripts/progress.py",
+    "scripts/build_container.py",
     "scripts/build_machine.py",
     "scripts/release_presets.py",
 )
@@ -1531,20 +1740,30 @@ def on_machine(ssh: list[str], command: str, *, stdin=None, capture=False):
 
 
 def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
-    """The commit's tree as ``git archive`` writes it, then the command's own
-    files: two streams, each unpacked where the machine keeps the tree."""
+    """The commit's tree to a machine's ``workspace`` (see ``stream_tree``)."""
 
     unpack = f'tar -xf - -C "{workspace}"'
+    stream_tree(repo, commit, lambda: [*ssh, unpack], where="the machine")
+
+
+def stream_tree(
+    repo: Path, commit: str, receiver: Callable[[], list[str]], *, where: str
+) -> None:
+    """The commit's tree as ``git archive`` writes it, then the command's own
+    files (``TOOLING``, this checkout's): two streams, each unpacked where
+    ``receiver()`` says. The command's files come last, so that the command
+    that builds is the one that was run here, whatever commit is built."""
+
     archiving = subprocess.Popen(
         ["git", "-C", str(repo), "archive", "--format=tar", commit],
         stdout=subprocess.PIPE,
     )
     assert archiving.stdout is not None
-    extracting = subprocess.Popen([*ssh, unpack], stdin=archiving.stdout)
+    extracting = subprocess.Popen(receiver(), stdin=archiving.stdout)
     archiving.stdout.close()
     if extracting.wait() != 0 or archiving.wait() != 0:
-        raise ReleaseError("The commit's tree could not be sent to the machine")
-    with subprocess.Popen([*ssh, unpack], stdin=subprocess.PIPE) as sending:
+        raise ReleaseError(f"The commit's tree could not be sent to {where}")
+    with subprocess.Popen(receiver(), stdin=subprocess.PIPE) as sending:
         stream = sending.stdin
         assert stream is not None
         with tarfile.open(fileobj=stream, mode="w|") as tar:
@@ -1552,7 +1771,7 @@ def send_tree(repo: Path, commit: str, ssh: list[str], workspace: str) -> None:
                 tar.add(ROOT / member, arcname=member, recursive=False)
         stream.close()
         if sending.wait() != 0:
-            raise ReleaseError("The command could not be sent to the machine")
+            raise ReleaseError(f"The command could not be sent to {where}")
 
 
 PATH_SNAPSHOT = "path-before.txt"
@@ -1623,6 +1842,11 @@ def build_on_machine(
         )
     ssh = ssh_command(machine)
     workspace = machine_workspace(machine, commit)
+    # Where the machine keeps the results, under the commit's own folder.
+    # Built in one call from the commit's folder: folding the finished
+    # ``workspace`` back into ``machine.path`` put the machine's default
+    # workspace in front of it a second time, and the fetch found nothing.
+    results = machine.path(f"cli-{commit[:12]}", "build", "release")
     snapshot = machine.path(f"cli-{commit[:12]}", PATH_SNAPSHOT)
     script = filled(
         MACHINE_BUILD, WORKSPACE=workspace, TARGET=target.name, COMMIT=commit
@@ -1636,7 +1860,7 @@ def build_on_machine(
         print(f'the command\'s files | ssh {machine.name} tar -xf - -C "{workspace}"')
         print(f"ssh {machine.name} powershell: {script.splitlines()[-2].strip()}")
         print(
-            f'ssh {machine.name}: tar -C "{workspace}\\build\\release" -cf - {commit[:12]}/{target.name}'
+            f'ssh {machine.name}: tar -C "{results}" -cf - {commit[:12]}/{target.name}'
         )
         return {"machine": machine.name, "workspace": workspace}
     say = print
@@ -1677,11 +1901,7 @@ def build_on_machine(
         )
     say("== fetching the archive and its record")
     streamed = subprocess.Popen(
-        [
-            *ssh,
-            f'tar -C "{machine.path(workspace, "build", "release")}" '
-            f"-cf - {commit[:12]}/{target.name}",
-        ],
+        [*ssh, f'tar -C "{results}" -cf - {commit[:12]}/{target.name}'],
         stdout=subprocess.PIPE,
     )
     assert streamed.stdout is not None
@@ -1711,6 +1931,131 @@ def receive_result(repo: Path, commit: str, target: Target, stream: Any) -> Any:
     return build_store.built_in(
         release_dir(repo, commit) / target.name, commit, target.name
     )
+
+
+# The container way, for the template the other products copy: the image,
+# the place the tree is copied to, the platform of each architecture, and
+# the caches kept between builds (named volumes, one per architecture).
+CONTAINER_IMAGE = "crystal-lattice-cli-build"
+CONTAINER_DOCKERFILE = Path(__file__).resolve().parent / "linux.Dockerfile"
+CONTAINER_SOURCE = "/work/src"
+CONTAINER_PLATFORMS = {"arm64": "linux/arm64", "amd64": "linux/amd64"}
+CONTAINER_CACHES = ("uv-python", "pip-cache")
+CACHE_VOLUME = "crystal-lattice-cli"
+
+# What the container runs: this same command, natively, with the tree that
+# was copied to it (`--source .`), as on a machine.
+CONTAINER_BUILD = "\n".join(
+    [
+        "set -eu",
+        f"cd {CONTAINER_SOURCE}",
+        "# The image has uv and the Python the command runs with. The runtime the",
+        "# archive is built from is fetched by uv for the target, as everywhere else.",
+        "python application/python/scripts/release_cli.py build "
+        "--target @@TARGET@@ --sha @@COMMIT@@ --source . --environment container",
+    ]
+)
+
+
+def build_in_container(
+    repo: Path,
+    commit: str,
+    target: Target,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Build *target* of *commit* in the Linux container, and bring the
+    result back to be verified here: the tree travels in as one stream, the
+    container runs this same command natively, and the archive and its
+    record travel back as one stream. The container is removed afterwards;
+    only the image and the two caches stay."""
+
+    if target.platform != "linux":
+        raise ReleaseError(
+            f"the container builds the Linux targets, not {target.name} "
+            f"(for {target.platform})"
+        )
+    platform = CONTAINER_PLATFORMS[target.arch]
+    image = f"{CONTAINER_IMAGE}:{target.arch}"
+    script = filled(CONTAINER_BUILD, TARGET=target.name, COMMIT=commit)
+    caches = [
+        part
+        for name in CONTAINER_CACHES
+        for part in (
+            "-v",
+            f"{CACHE_VOLUME}-{name}-{target.arch}:"
+            f"{CONTAINER_SOURCE}/build/release/{name}",
+        )
+    ]
+    result = f"{CONTAINER_SOURCE}/build/release/{commit[:12]}"
+    if dry_run:
+        print(f"docker build --platform {platform} -t {image} (when it is missing)")
+        print(f"git archive {commit[:12]} | docker cp - <container>:{CONTAINER_SOURCE}")
+        print(f"the command's files | docker cp - <container>:{CONTAINER_SOURCE}")
+        print(f"docker start: {script.splitlines()[-1].strip()}")
+        print(f"docker cp <container>:{result} -")
+        return {"image": image, "source": CONTAINER_SOURCE}
+    try:
+        docker = docker_command()
+    except ContainerError as error:
+        raise ReleaseError(str(error)) from error
+    ensure_image(
+        image,
+        dockerfile=CONTAINER_DOCKERFILE,
+        context=CONTAINER_DOCKERFILE.parent,
+        platform=platform,
+        sources=(CONTAINER_DOCKERFILE,),
+        docker=docker,
+    )
+    say = print
+    say(f"== creating a container of {image} for {target.name}")
+    created = subprocess.run(
+        [*docker, "create", "--platform", platform, *caches, image, "sh", "-c", script],
+        capture_output=True,
+        text=True,
+    )
+    if created.returncode != 0:
+        raise ReleaseError(
+            f"the container could not be created: {created.stderr.strip()[-300:]}"
+        )
+    container = created.stdout.strip()
+    try:
+        say(f"== copying the tree of {commit[:12]} into the container")
+        stream_tree(
+            repo,
+            commit,
+            lambda: [*docker, "cp", "-", f"{container}:{CONTAINER_SOURCE}"],
+            where="the container",
+        )
+        say(
+            f"== building {target.name} of {commit[:12]} in the container "
+            "(this takes a while)"
+        )
+        subprocess.run([*docker, "start", "--attach", container])
+        ended = subprocess.run(
+            [*docker, "inspect", "--format", "{{.State.ExitCode}}", container],
+            capture_output=True,
+            text=True,
+        )
+        code = ended.stdout.strip() if ended.returncode == 0 else ""
+        if code != "0":
+            raise ReleaseError(
+                f"the build of {target.name} in the container ended with exit code "
+                f"{code or 'unknown'}; nothing was fetched"
+            )
+        say("== fetching the archive and its record")
+        streamed = subprocess.Popen(
+            [*docker, "cp", f"{container}:{result}", "-"],
+            stdout=subprocess.PIPE,
+        )
+        assert streamed.stdout is not None
+        item = receive_result(repo, commit, target, streamed.stdout)
+        streamed.stdout.close()
+        if streamed.wait() != 0:
+            raise ReleaseError("The result could not be fetched from the container")
+        return {"archive": str(item.archive), "record": item.record}
+    finally:
+        subprocess.run([*docker, "rm", "--force", container], capture_output=True)
 
 
 def add_machine_options(command: argparse.ArgumentParser) -> None:
@@ -1772,6 +2117,11 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
         "--preset", default=None, help="a preset (default: default)"
     )
     run_parser.add_argument("--targets", default=None, help="comma-separated targets")
+    run_parser.add_argument(
+        "--sequential",
+        action="store_true",
+        help="build one environment at a time, whatever the preset says",
+    )
     add_machine_options(run_parser)
     run_parser.set_defaults(handler=run)
 

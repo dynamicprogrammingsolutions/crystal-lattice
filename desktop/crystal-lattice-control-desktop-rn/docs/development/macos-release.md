@@ -16,6 +16,14 @@ produced `0.9.0 (4)` from clean source
 Publication run `36685765746` published that exact candidate on September 30
 through the existing download CDN.
 
+The publication also writes the website's release document for the desktop
+app (`crystal-lattice-desktop/website-release.yaml` on the download domain,
+from the release's own metadata) and starts the website's deployment when it
+changed; the website's build fetches that document, as it does the tool's and
+the application's. Nothing is committed for a release, and the workflow
+takes its version from the lane (`DEFAULT_MARKETING_VERSION`) and from the
+verified candidate, not from its own text.
+
 The DMG contains the application and an Applications shortcut. Mount it, copy
 Crystal Lattice Desktop to Applications and launch it there; Metro and a source
 checkout are not required. The DMG does not install the CLI. Start a compatible
@@ -24,6 +32,28 @@ runtime separately and use the existing Desktop connection flow.
 Current source/native website captures may include newer product changes.
 They do not establish the contents of a previously published DMG; validate a
 fresh signed candidate before publishing those changes.
+
+## The version
+
+The version is declared in one place: the Fastfile's
+`DEFAULT_MARKETING_VERSION`, which the release lane builds with unless
+`MACOS_MARKETING_VERSION` is given. The Xcode project's `MARKETING_VERSION`
+(a developer's own build in Xcode) and the README's example path follow it.
+From 0.2.7 (2026-12-29) it is the other products' number; before, the
+application counted on its own (0.9.0 was the last published one).
+
+Bump it with one script, from the repository root:
+
+```bash
+npm run desktop:release:version            # 0.2.7 -> 0.2.8
+npm run desktop:release:version -- 0.3.0   # a version given
+```
+
+The script checks the place against its carriers first: one that says
+another version stops it before anything is written. The build number is
+not the script's: the lane takes `MACOS_BUILD_NUMBER` when given, else the
+workflow run's number on GitHub, else 1 — it is not declared by the commit
+yet, which the release-by-commit task records for this package.
 
 ## Local review DMG
 
@@ -54,6 +84,16 @@ not needed while the current ones remain valid:
 | `DESKTOP_APP_STORE_CONNECT_KEY_PATH` | Absolute path to the existing owner-only `.p8` file; alternatively use the documented inline-key variables |
 | `DEVELOPER_ID_APPLICATION_IDENTITY` | Exact Developer ID Application identity name or SHA-1 fingerprint used to sign the DMG |
 | `MACOS_MARKETING_VERSION`, `MACOS_BUILD_NUMBER` | Deliberately selected version and positive integer build number |
+
+**On a Mac that holds the Developer ID certificate in its keychain, no signing
+repository is needed.** Name the release's key by the three variables both macOS
+applications share — `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID`,
+`CRYSTAL_APPLE_KEY_PATH` (locally, `source ~/.config/crystal-lattice/apple-release.env`) —
+and the lane takes them in place of the three `DESKTOP_APP_STORE_CONNECT_*`
+variables, takes the `DEVELOPER_ID_APPLICATION_IDENTITY` from the keychain when it is
+not named, and does not ask `match` for anything. A value named for the desktop
+application itself always wins; the table above is what a runner without the
+certificate needs.
 
 Keep the desktop bundle ID from the example; do not copy the mobile bundle ID.
 The signing repository also requires working SSH access. A configured

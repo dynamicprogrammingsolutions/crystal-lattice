@@ -546,9 +546,25 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     assert "push:" not in build_workflow and "branches:" not in build_workflow
     assert "workflow_dispatch:" in build_workflow
     assert "tags:" not in build_workflow
-    # The release ends with the website's release metadata.
+    # The release ends by publishing the website's release documents to the
+    # download domain and starting the website's deployment when they
+    # changed: the website names what the domain serves, and nothing is
+    # committed (the main branch takes changes through a pull request with an
+    # approval, which a workflow cannot give itself; Q-74-1).
     assert "release.py site" in release_workflow
-    assert "deploy-static-sites.yml" in release_workflow
+    assert "deploy/aws-cli-downloads/publish-website-release.sh" in release_workflow
+    # Both documents: the tool's own, and the application's (which names the
+    # tool's Windows installers once the application's release published them).
+    assert "landing_page/src/content/releases/$product.yaml" in release_workflow
+    assert (
+        '"cli:$CLI_DOWNLOADS_BASE_URL" "manage:$MANAGE_DOWNLOADS_BASE_URL"'
+        in release_workflow
+    )
+    assert "gh workflow run deploy-static-sites.yml --ref" in release_workflow
+    assert "gh pr create" not in release_workflow
+    assert "HEAD:refs/heads/" not in release_workflow
+    assert "pull-requests: write" not in release_workflow
+    assert "actions: write" in release_workflow
     assert "crystal-lattice-cli-v*" not in build_workflow
     assert 'tags:\n      - "crystal-lattice-cli-v*"' in release_workflow
     assert "workflow_dispatch" in release_workflow
@@ -589,8 +605,14 @@ def test_the_build_command_runs_the_scenarios_and_the_model_access_one_is_on_dem
     assert "RUN_CRYSTAL_LATTICE_OPENROUTER_ACCESS_E2E" in build_workflow
     assert "OPENROUTER_API_KEY" not in release_workflow
     # A manual run can rehearse: the draft release from the store, no domain.
+    # A release started by a tag has no inputs, and still verifies and
+    # updates the website: the options condition the steps only by hand.
     assert (
-        "if: ${{ inputs.draft != true && inputs.current != false }}" in release_workflow
+        "if: ${{ github.event_name != 'workflow_dispatch' || "
+        "(inputs.draft != true && inputs.current != false) }}" in release_workflow
+    )
+    assert "if: ${{ inputs.draft != true && inputs.current != false }}" not in (
+        release_workflow
     )
     # "Current" is its own switch: a manual run can publish without it.
     assert 'if [ "${{ inputs.current }}" = "false" ]' in release_workflow
@@ -774,21 +796,21 @@ def test_release_archive_list_contains_all_six_native_targets() -> None:
     ]
 
 
-def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
+def test_publish_assets_dry_run_requires_and_uploads_the_archives_and_installers(
     tmp_path: Path,
 ) -> None:
     assets = tmp_path / "assets"
     assets.mkdir()
-    archive_names = [
-        "crystal-lattice-python-runtime-v9.8.7-darwin-amd64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-darwin-arm64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-linux-amd64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-linux-arm64.tar.gz",
-        "crystal-lattice-python-runtime-v9.8.7-windows-amd64.zip",
-        "crystal-lattice-python-runtime-v9.8.7-windows-arm64.zip",
-    ]
+    archive_names = _archive_names("9.8.7")
     for name in archive_names:
         (assets / name).touch()
+    # Without its installer a version is not published.
+    short = _publish_dry_run(assets, "9.8.7")
+    assert short.returncode == 1, short.stdout
+    assert "Missing release asset" in short.stderr and "setup.exe" in short.stderr
+    for name in _installer_names("9.8.7"):
+        (assets / name).touch()
+    archive_names += _installer_names("9.8.7")
 
     result = subprocess.run(
         [
@@ -825,7 +847,7 @@ def test_publish_assets_dry_run_requires_and_uploads_all_six_archives(
 def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -> None:
     assets = tmp_path / "assets"
     assets.mkdir()
-    for name in _archive_names("9.8.7"):
+    for name in [*_archive_names("9.8.7"), *_installer_names("9.8.7")]:
         (assets / name).touch()
 
     result = _publish_dry_run(assets, "9.8.7", "--keep-current")
@@ -835,11 +857,14 @@ def test_publishing_without_making_current_leaves_latest_alone(tmp_path: Path) -
     uploads = [line for line in result.stdout.splitlines() if " s3 cp " in line]
     assert not any("latest.txt" in line for line in uploads)
     assert "--latest-version" not in result.stdout
-    # The archives and both installers still go out.
+    # The archives, the setup.exe installers and both script installers
+    # still go out.
     assert sum("crystal-lattice-python-runtime" in line for line in uploads) == 6
+    assert sum("-setup.exe " in line for line in uploads) == 2
     assert any("crystal-lattice-cli/install.sh " in line for line in uploads)
     assert any("crystal-lattice-cli/install.ps1 " in line for line in uploads)
-    assert len(uploads) == 8
+    # Six archives, two setup.exe installers, two script installers.
+    assert len(uploads) == 10
 
 
 def test_making_a_published_version_current_uploads_no_archive(tmp_path: Path) -> None:
@@ -863,6 +888,40 @@ def _archive_names(version: str) -> list[str]:
         f"crystal-lattice-python-runtime-v{version}-linux-arm64.tar.gz",
         f"crystal-lattice-python-runtime-v{version}-windows-amd64.zip",
         f"crystal-lattice-python-runtime-v{version}-windows-arm64.zip",
+    ]
+
+
+def _installer_names(version: str) -> list[str]:
+    """The tool's Windows installers, built with its archives from 0.2.8 (as
+    the first ones were named, in 0.2.5: x64 for the amd64 target)."""
+
+    return [
+        f"crystal-lattice-cli-v{version}-windows-arm64-setup.exe",
+        f"crystal-lattice-cli-v{version}-windows-x64-setup.exe",
+    ]
+
+
+def test_the_publication_names_the_archives_and_the_windows_installers() -> None:
+    """Both the one-line PowerShell installer and the setup.exe are offered,
+    and both made when the tool is released (the user, 2026-12-29): the
+    publication puts the six archives and the two installers; `latest.txt`
+    names the archives only."""
+
+    def names(function: str) -> list[str]:
+        result = subprocess.run(
+            ["bash", "-c", f'source "{COMMON_SCRIPT}"; {function} 9.8.7'],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    assert names("installer_names_for_version") == _installer_names("9.8.7")
+    assert names("release_names_for_version") == [
+        *_archive_names("9.8.7"),
+        *_installer_names("9.8.7"),
     ]
 
 
@@ -1127,6 +1186,15 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
         scripts["cli:release:version"]
         == "python application/python/scripts/bump_version.py"
     )
+    # A product declares its version in one place and bumps it with one
+    # script (D-73-3).
+    assert (
+        scripts["manage:release:version"]
+        == "python desktop/crystal-lattice-manage/scripts/bump_version.py"
+    )
+    assert scripts["desktop:release:version"] == (
+        "python desktop/crystal-lattice-control-desktop-rn/scripts/bump_version.py"
+    )
     for gone in (
         "release:cli",
         "release:cli:plan",
@@ -1141,6 +1209,12 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
         task["label"]: task
         for task in json.loads(TASKS_JSON.read_text(encoding="utf-8"))["tasks"]
     }
+    assert tasks["Release: Manage: Bump Patch Version"]["script"] == (
+        "manage:release:version"
+    )
+    assert tasks["Release: Desktop: Bump Patch Version"]["script"] == (
+        "desktop:release:version"
+    )
     for product, title in (("cli", "CLI"), ("manage", "Manage")):
         for step, name in (
             ("plan", "Plan"),
@@ -1219,7 +1293,7 @@ def test_the_publisher_repeats_a_publication_and_refuses_other_bytes(
     store = tmp_path / "store"
     assets = tmp_path / "assets"
     assets.mkdir()
-    names = _archive_names("9.8.7")
+    names = [*_archive_names("9.8.7"), *_installer_names("9.8.7")]
     for index, name in enumerate(names):
         (assets / name).write_bytes(f"archive {index}\n".encode())
     first = f"crystal-lattice-cli/{names[0]}"
@@ -1282,3 +1356,131 @@ def test_the_publisher_repeats_a_publication_and_refuses_other_bytes(
     assert "Refusing to overwrite a published object" in refused.stderr
     assert "published with other bytes" in refused.stderr
     assert "cp " not in log.read_text(encoding="utf-8")
+
+
+WEBSITE_RELEASE_SCRIPT = (
+    ROOT / "deploy" / "aws-cli-downloads" / "publish-website-release.sh"
+)
+
+
+def test_the_website_s_release_document_is_published_to_the_domain(
+    tmp_path: Path,
+) -> None:
+    """The website names what the download domain serves: the release
+    publishes its document there, and the website's build fetches it. Nothing
+    goes to the repository, whose main branch takes changes through a pull
+    request with an approval (Q-74-1: the user chose the domain, 2026-12-28)."""
+
+    import http.server
+    import threading
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    aws = fake_bin / "aws"
+    aws.write_text(FAKE_AWS, encoding="utf-8")
+    aws.chmod(0o755)
+    log = tmp_path / "aws.log"
+    document = tmp_path / "cli.yaml"
+    document.write_text(
+        'product: "Crystal Lattice CLI"\nversion: "9.8.7"\n', encoding="utf-8"
+    )
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "USERPROFILE": str(tmp_path / "home"),
+        "AWS_REGION": "us-east-1",
+        "AWS_PAGER": "",
+        "FAKE_LOG": str(log),
+        "FAKE_EXISTING": str(tmp_path / "none"),
+        "FAKE_STORE": str(tmp_path / "store"),
+    }
+
+    def publish(
+        base_url: str, allowed: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        log.write_text("", encoding="utf-8")
+        return subprocess.run(
+            [
+                "bash",
+                str(WEBSITE_RELEASE_SCRIPT),
+                "--bucket",
+                "example-bucket",
+                "--distribution-id",
+                "DISTEXAMPLE",
+                "--base-url",
+                base_url,
+                str(document),
+            ],
+            env={**env, **({"ALLOW_AWS_DEPLOY": "1"} if allowed else {})},
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+
+    refused = publish("https://download.example/crystal-lattice-cli", allowed=False)
+    assert refused.returncode == 2, "publishing is gated like every deployment"
+    assert log.read_text() == "", "nothing was sent"
+
+    # Nothing answers at this port: the domain served nothing before.
+    first = publish("http://127.0.0.1:9/crystal-lattice-cli")
+    assert first.returncode == 0, first.stderr
+    assert first.stdout.strip().splitlines()[-1] == "changed"
+    sent = log.read_text().splitlines()
+    assert "cp crystal-lattice-cli/website-release.yaml" in sent, sent
+    assert any(
+        line.startswith("invalidation ")
+        and "/crystal-lattice-cli/website-release.yaml" in line
+        for line in sent
+    ), sent
+
+    # A domain that already serves these bytes: "same", and still published.
+    served: dict[str, bytes] = {}
+
+    class Domain(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802  # the name is http.server's
+            body = served[self.path]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/yaml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Domain)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        served["/crystal-lattice-cli/website-release.yaml"] = document.read_bytes()
+        again = publish(f"http://127.0.0.1:{server.server_port}/crystal-lattice-cli")
+    finally:
+        server.shutdown()
+    assert again.returncode == 0, again.stderr
+    assert again.stdout.strip().splitlines()[-1] == "same"
+
+
+def test_the_desktop_workflow_takes_its_version_from_the_lane_and_publishes_the_website_s_document() -> (
+    None
+):
+    """The desktop release workflow named 0.9.0 four times (the staged
+    files' names, the publication, the smoke), so the version the lane
+    declared once was repeated — and wrong from the day the desktop app took
+    the other products' number. It reads the lane's version and the verified
+    candidate's now, publishes the website's document with the download, and
+    starts the website's deployment when it changed (2026-12-29)."""
+
+    workflow = (ROOT / ".github" / "workflows" / "desktop-release.yml").read_text()
+    assert "0.9.0" not in workflow
+    assert (
+        "DEFAULT_MARKETING_VERSION" in workflow
+    )  # the one place, read where the candidate is staged
+    assert "release-candidate/release-metadata.json" in workflow
+    assert workflow.count("${{ steps.candidate.outputs.version }}") == 2
+    publish = workflow[workflow.index("\n  publish:\n") :]
+    job = publish[: publish.index("\n  ", publish.index("steps:"))]
+    assert "actions: write" in job
+    assert "if: steps.publish.outputs.website_changed == 'true'" in workflow
+    assert "gh workflow run deploy-static-sites.yml --ref main" in workflow
+    # The verdict is read from the publisher's own line.
+    assert "s/^The website's desktop document: //p" in workflow

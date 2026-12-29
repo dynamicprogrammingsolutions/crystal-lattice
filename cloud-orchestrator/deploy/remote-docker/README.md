@@ -10,13 +10,23 @@ Required:
 - SSH access to a host with Docker and Docker Compose
 - a stable public URL that reaches the orchestrator HTTP port through HTTPS or a trusted reverse proxy
 
-Example:
+From the repository root, create a protected
+`~/.config/crystal-lattice/cloud-deploy.env` assignment/include file:
 
 ```bash
-CLOUD_ORCHESTRATOR_REMOTE=user@example-host \
-CLOUD_ORCHESTRATOR_PUBLIC_URL=https://cloud.example.com \
-./cloud-orchestrator/deploy/remote-docker/deploy.sh
+export CLOUD_ORCHESTRATOR_REMOTE=deploy@example-host
+export CLOUD_ORCHESTRATOR_PUBLIC_URL=https://cloud.example.com
 ```
+
+Then use `npm run deploy:cloud`. It calls this package's `deploy.py`; every
+worktree loads the same file using the shared release environment loader.
+`CRYSTAL_LATTICE_CONFIG_DIR` overrides the directory. Existing exports win.
+The file can include shared assignments with `. file`; it cannot execute Bash.
+ Add
+`-- --config FILE` for another target or `-- --check` to validate local settings
+without contacting the host. This deployment uses the current checkout; it does
+not support `--sha`. The underlying script still accepts explicit environment
+variables for automation.
 
 Optional:
 

@@ -110,7 +110,7 @@ ManageDownloadsBaseUrl=https://download.example/crystal-lattice-manage
 EOF
 
 # A release directory with the shape build.py leaves: five targets, two forms
-# each, one small file per form, with true digests; and the tool's installers.
+# each, one small file per form, with true digests.
 python3 - "$work/release" <<'PY'
 import hashlib, json, struct, sys
 from pathlib import Path
@@ -162,8 +162,6 @@ for target, (kind, name) in FILES.items():
     content = pe_stub(False) if kind == "installer" else b"made up: " + target.encode()
     manifest(target, "app", [(name, kind, content)])
     manifest(target, "app-with-cli", [(name.replace("0.2.5", "0.2.5_with-cli"), kind, content)])
-for arch in ("arm64", "amd64"):
-    manifest(f"windows-{arch}", "cli", [(f"Crystal Lattice CLI_0.2.5_{arch}-setup.exe", "installer", pe_stub(True))])
 print("the release directory is made")
 PY
 
@@ -190,10 +188,10 @@ release="$work/release/0.2.5"
 
 echo "== the planner"
 expect "unsigned is refused" 1 "Not signed" \
-  python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s1"
+  python3 "$planner" --release-dir "$release" --version 0.2.5 --staging "$work/s1"
 expect "unsigned is allowed when said so" 0 '"name": "crystal-lattice-manage-v0.2.5-windows-x64-setup.exe"' \
-  python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s2" --allow-unsigned
-python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s3" --allow-unsigned \
+  python3 "$planner" --release-dir "$release" --version 0.2.5 --staging "$work/s2" --allow-unsigned
+python3 "$planner" --release-dir "$release" --version 0.2.5 --staging "$work/s3" --allow-unsigned \
   --base-url "https://download.example/crystal-lattice-manage" --source-commit abc123 >/dev/null
 python3 - "$work/s3" <<'PY' && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the staged files"; }
 import json, sys
@@ -220,7 +218,7 @@ for case in longer rewritten; do
 done
 exe="windows-arm64/app/Crystal Lattice Manage_0.2.5_arm64-setup.exe"
 expect "a longer file is refused" 1 "has 329 bytes, its manifest says 328" \
-  bash -c "printf x >>'$work/longer/0.2.5/$exe'; python3 '$planner' --release-dir '$work/longer/0.2.5' --version 0.2.5 --kind manage --staging '$work/s4' --allow-unsigned"
+  bash -c "printf x >>'$work/longer/0.2.5/$exe'; python3 '$planner' --release-dir '$work/longer/0.2.5' --version 0.2.5 --staging '$work/s4' --allow-unsigned"
 cat >"$work/rewrite.py" <<'PY'
 """Rewrites one byte of a file, so that its size stays and its digest goes; then runs the planner."""
 import subprocess, sys
@@ -236,37 +234,31 @@ sys.exit(result.returncode)
 PY
 expect "a rewritten file is refused by its digest" 1 "does not match the digest in its manifest" \
   python3 "$work/rewrite.py" "$work/rewritten/0.2.5/$exe" "$planner" --release-dir "$work/rewritten/0.2.5" \
-    --version 0.2.5 --kind manage --staging "$work/s4b" --allow-unsigned
+    --version 0.2.5 --staging "$work/s4b" --allow-unsigned
 mkdir -p "$work/copy"
 cp -R "$release" "$work/copy/0.2.5"
 rm -rf "$work/copy/0.2.5/linux-arm64/app-with-cli"
 expect "a target with one form is refused" 1 "only: the application is published with and without the tool" \
-  python3 "$planner" --release-dir "$work/copy/0.2.5" --version 0.2.5 --kind manage --staging "$work/s5" --allow-unsigned
+  python3 "$planner" --release-dir "$work/copy/0.2.5" --version 0.2.5 --staging "$work/s5" --allow-unsigned
 expect "a missing required target is refused" 1 "No release of 0.2.5 for: macos-amd64" \
-  python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s6" --allow-unsigned --require-targets macos-amd64
+  python3 "$planner" --release-dir "$release" --version 0.2.5 --staging "$work/s6" --allow-unsigned --require-targets macos-amd64
 expect "another version in a manifest is refused" 1 "was built as version" \
-  python3 "$planner" --release-dir "$release" --version 0.2.6 --kind manage --staging "$work/s7" --allow-unsigned
-expect "the tool's installers are named for Windows" 0 '"name": "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe"' \
-  python3 "$planner" --release-dir "$release" --version 0.2.5 --kind cli --staging "$work/s8"
-expect "the tool's installers carry no index" 3 "-" \
-  bash -c "grep -q latest '$work/s8/plan.json' && exit 0 || exit 3"
-[ -f "$work/s8/crystal-lattice-cli-v0.2.5-windows-installers.json" ] && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the installers' metadata"; }
-
+  python3 "$planner" --release-dir "$release" --version 0.2.6 --staging "$work/s7" --allow-unsigned
 echo "== the publisher"
 expect "the deploy switch is required" 2 "ALLOW_AWS_DEPLOY" \
-  bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+  bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod
 expect "a dry run sends nothing and prints the commands" 0 "DRY RUN: aws --region us-east-1 s3 cp" \
-  bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --dry-run
+  bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod --dry-run
 : >"$FAKE_LOG"
-dry="$(bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --dry-run)"
+dry="$(bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod --dry-run)"
 grep -q "^crystal-lattice-cli-downloads-prod$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the profile's stack is read"; }
 [ "$(printf '%s' "$dry" | grep -n "crystal-lattice-manage/latest.txt" | head -1 | cut -d: -f1)" -gt \
    "$(printf '%s' "$dry" | grep -n "s3 cp .*windows-x64-setup.exe" | head -1 | cut -d: -f1)" ] \
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes come after the files"; }
 printf '%s' "$dry" | grep -q "invalidation .*crystal-lattice-manage/latest.json" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the invalidation names the index"; }
 : >"$FAKE_LOG"
-expect "a publication uploads every file, the indexes last" 0 "Published manage 0.2.5" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --source-commit abc123
+expect "a publication uploads every file, the indexes last" 0 "Published Crystal Lattice Manage 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod --source-commit abc123
 last_file="$(grep -n "^cp crystal-lattice-manage/.*\.sha256$" "$FAKE_LOG" | tail -1 | cut -d: -f1)"
 first_index="$(grep -n "^cp crystal-lattice-manage/latest\." "$FAKE_LOG" | head -1 | cut -d: -f1)"
 [ -n "$last_file" ] && [ -n "$first_index" ] && [ "$first_index" -gt "$last_file" ] \
@@ -274,15 +266,15 @@ first_index="$(grep -n "^cp crystal-lattice-manage/latest\." "$FAKE_LOG" | head 
 grep -q "^crystal-lattice-cli-downloads-prod$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the prod profile names its stack"; }
 printf 'crystal-lattice-manage/crystal-lattice-manage-v0.2.5-linux-x64.deb\n' >"$FAKE_EXISTING"
 expect "a published version is never overwritten" 1 "Refusing to overwrite a published object" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod
 # A publication that stopped halfway can be repeated: what is published with
 # the same bytes is left as it is, and the rest is sent.
 name="crystal-lattice-manage/crystal-lattice-manage-v0.2.5-linux-x64.deb"
 mkdir -p "$FAKE_STORE/crystal-lattice-manage"
 cp "$work/s3/crystal-lattice-manage-v0.2.5-linux-x64.deb" "$FAKE_STORE/$name"
 : >"$FAKE_LOG"
-expect "a file published with the same bytes does not stop a repeated publication" 0 "Published manage 0.2.5" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+expect "a file published with the same bytes does not stop a repeated publication" 0 "Published Crystal Lattice Manage 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod
 grep -q "^fetch $name$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the published bytes were not compared"; }
 grep -q "^cp $name$" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: a file published with the same bytes was sent again"; } || passed=$((passed + 1))
 grep -q "^cp crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-x64-setup.exe$" "$FAKE_LOG" \
@@ -291,15 +283,15 @@ grep -q "^cp crystal-lattice-manage/latest.json$" "$FAKE_LOG" \
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not sent"; }
 # The metadata keeps the time of the version's first publication, so a
 # repeated publication finds its own bytes there and leaves them.
-python3 "$planner" --release-dir "$release" --version 0.2.5 --kind manage --staging "$work/s9" \
+python3 "$planner" --release-dir "$release" --version 0.2.5 --staging "$work/s9" \
   --allow-unsigned --base-url "https://download.example/crystal-lattice-manage" --source-commit abc123 \
   --published-at "2026-12-27T13:35:52+00:00" >/dev/null
 metadata="crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json"
 cp "$work/s9/crystal-lattice-manage-v0.2.5-metadata.json" "$FAKE_STORE/$metadata"
 printf '%s\n' "$metadata" >>"$FAKE_EXISTING"
 : >"$FAKE_LOG"
-again="$(env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --source-commit abc123 2>&1)"
-[ $? -eq 0 ] && printf '%s' "$again" | grep -q "Published manage 0.2.5" && passed=$((passed + 1)) \
+again="$(env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod --source-commit abc123 2>&1)"
+[ $? -eq 0 ] && printf '%s' "$again" | grep -q "Published Crystal Lattice Manage 0.2.5" && passed=$((passed + 1)) \
   || { failed=$((failed + 1)); echo "FAIL: a repeated publication keeps the time of the first"; printf '%s\n' "$again" | head -8 | sed 's/^/      /'; }
 grep -q "^fetch $metadata$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the published metadata was not compared"; }
 grep -q "^cp $metadata$" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: the metadata was sent again"; } || passed=$((passed + 1))
@@ -308,22 +300,22 @@ printf '%s\n' "$again" | grep -q "^Published already with the same bytes: crysta
 printf '%s\n' "$metadata" >"$FAKE_EXISTING"
 printf 'other bytes than the release holds\n' >"$FAKE_STORE/$name"
 expect "a file published with other bytes is refused" 1 "published with other bytes" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod
 : >"$FAKE_EXISTING"; rm -rf "$FAKE_STORE"
 # "Current" is a switch of its own.
 printf 'crystal-lattice-manage/latest.json\ncrystal-lattice-manage/latest.txt\n' >"$FAKE_EXISTING"; : >"$FAKE_LOG"
-expect "the indexes of an earlier release do not block the next one" 0 "Published manage 0.2.5" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod
+expect "the indexes of an earlier release do not block the next one" 0 "Published Crystal Lattice Manage 0.2.5" \
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod
 grep -q "^cp crystal-lattice-manage/latest.json$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not published"; }
 : >"$FAKE_EXISTING"; : >"$FAKE_LOG"
 expect "a publication can leave the current release alone" 0 "was not moved" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind manage --allow-unsigned --profile prod --keep-current
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --allow-unsigned --profile prod --keep-current
 grep -q "latest" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: --keep-current touched an index"; } || passed=$((passed + 1))
 [ "$(grep -c "^cp crystal-lattice-manage/crystal-lattice-manage-v0.2.5-windows-x64-setup.exe$" "$FAKE_LOG")" -eq 1 ] \
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: --keep-current left out a file"; }
 printf 'crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json\n' >"$FAKE_EXISTING"; : >"$FAKE_LOG"
 expect "a published version is made current without a release directory" 0 "names 0.2.5" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind manage --current-only --version 0.2.5 --profile prod
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --current-only --version 0.2.5 --profile prod
 grep -q "^copy crystal-lattice-manage/crystal-lattice-manage-v0.2.5-metadata.json -> crystal-lattice-manage/latest.json$" "$FAKE_LOG" \
   && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: latest.json is not the version's metadata"; }
 grep -q "^cp crystal-lattice-manage/latest.txt$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: latest.txt was not written"; }
@@ -331,17 +323,9 @@ grep -q "^cp crystal-lattice-manage/latest.txt$" "$FAKE_LOG" && passed=$((passed
 grep -q "invalidation .*crystal-lattice-manage/latest.json" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the indexes were not invalidated"; }
 printf 'crystal-lattice-manage/latest.json\n' >"$FAKE_EXISTING"
 expect "nothing published cannot be made current" 1 "Nothing is published for 0.2.5" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind manage --current-only --version 0.2.5 --profile prod
-expect "--current-only is the application's" 2 "for --kind manage" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --kind cli --current-only --version 0.2.5 --profile prod
+  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --current-only --version 0.2.5 --profile prod
 expect "the two switches are opposites" 2 "opposites" \
   env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --keep-current --current-only --profile prod
-
-: >"$FAKE_EXISTING"; : >"$FAKE_LOG"
-expect "the tool's installers go to the tool's prefix" 0 "crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe" \
-  env ALLOW_AWS_DEPLOY=1 bash "$publisher" --release-dir "$release" --version 0.2.5 --kind cli --profile test --source-commit abc123
-grep -q "^cp crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-x64-setup.exe$" "$FAKE_LOG" && passed=$((passed + 1)) || { failed=$((failed + 1)); echo "FAIL: the x64 installer"; }
-grep -q "latest" "$FAKE_LOG" && { failed=$((failed + 1)); echo "FAIL: the tool's own latest.txt was touched"; } || passed=$((passed + 1))
 
 echo
 echo "$passed passed, $failed failed"

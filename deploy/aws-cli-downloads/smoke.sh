@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 BASE_URL=""
 VERSION=""
 SKIP_INSTALL=0
+EXPECT_INSTALLERS=0
 
 usage() {
   cat <<'USAGE'
@@ -21,6 +22,8 @@ Options:
   --base-url URL               Override stack output DownloadsBaseUrl.
   --version VERSION            Version without tag prefix. Defaults to latest.txt.
   --skip-install               Do not run the current-platform installer check.
+  --installers                 Expect the version's Windows installers too
+                               (every release from 0.2.8).
   --help, -h                   Show this help.
 USAGE
   usage_common
@@ -32,6 +35,7 @@ while [ "$#" -gt 0 ]; do
     --base-url) BASE_URL="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --skip-install) SKIP_INSTALL=1; shift ;;
+    --installers) EXPECT_INSTALLERS=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) args+=("$1"); shift ;;
   esac
@@ -99,6 +103,13 @@ while IFS= read -r name; do
   echo "Checking $BASE_URL/$name"
   curl -fsSI "$BASE_URL/$name" >/dev/null
 done < <(archive_names_for_version "$VERSION")
+
+if [ "$EXPECT_INSTALLERS" -eq 1 ]; then
+  while IFS= read -r name; do
+    echo "Checking $BASE_URL/$name"
+    curl -fsSI "$BASE_URL/$name" >/dev/null
+  done < <(installer_names_for_version "$VERSION")
+fi
 
 if [ "$SKIP_INSTALL" -eq 1 ]; then
   echo "Download endpoint smoke test passed: $BASE_URL"

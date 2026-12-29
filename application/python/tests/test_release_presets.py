@@ -74,8 +74,20 @@ def test_the_default_preset_of_the_application_names_its_five_targets() -> None:
     assert sorted(preset.targets) == sorted(targets)
 
 
+def test_the_container_preset_of_the_tool_builds_linux_in_the_container() -> None:
+    """The preset that needs GitHub for one target only; the default keeps
+    the Linux targets on GitHub (the user's choice, 2026-12-28)."""
+
+    preset = release_presets.load("cli", CLI_TARGETS, name="container")
+    assert preset.where("container") == ("linux-amd64", "linux-arm64")
+    assert preset.where("github") == ("windows-amd64",)
+    assert preset.where("local") == ("darwin-arm64", "darwin-amd64")
+    assert preset.where("machine") == ("windows-arm64",)
+    assert preset.description
+
+
 def test_every_preset_of_the_tool_names_every_target_exactly_once() -> None:
-    assert release_presets.names("cli") == ["default", "github"]
+    assert release_presets.names("cli") == ["default", "container", "github"]
     for name in release_presets.names("cli"):
         preset = release_presets.load("cli", CLI_TARGETS, name=name)
         assert sorted(preset.targets) == sorted(CLI_TARGETS)
@@ -184,7 +196,7 @@ def test_a_preset_that_does_not_exist_lists_the_ones_that_do() -> None:
     assert "release-presets/cli/everywhere.json: no such preset for cli" in str(
         refused.value
     )
-    assert "default, github" in str(refused.value)
+    assert "default, container, github" in str(refused.value)
 
 
 def test_the_command_checks_and_prints_a_preset(
@@ -237,3 +249,43 @@ def test_the_command_runs_as_a_script() -> None:
     )
     printed = json.loads(result.stdout)
     assert printed["targets"]["windows-arm64"] == {"where": "machine", "via": None}
+
+
+def test_a_preset_says_whether_the_environments_build_together(tmp_path: Path) -> None:
+    """The environments that share nothing — GitHub, each machine, each
+    container — may build at the same time as the local targets and as each
+    other (the user's question of 2026-12-28); the preset says so, and
+    silence means one after another."""
+
+    document = {
+        "description": "Written by a test.",
+        "targets": placements({"windows-arm64": "machine", "linux-arm64": "container"}),
+    }
+    write(tmp_path, "cli", "quiet", document)
+    quiet = release_presets.load(
+        "cli", CLI_TARGETS, name="quiet", repo=tmp_path
+    )
+    assert quiet.parallel is False
+
+    write(tmp_path, "cli", "together", {**document, "parallel": True})
+    together = release_presets.load("cli", CLI_TARGETS, name="together", repo=tmp_path)
+    assert together.parallel is True
+    assert together.where("machine") == ("windows-arm64",)
+
+    write(tmp_path, "cli", "wrong", {**document, "parallel": "yes"})
+    with pytest.raises(release_presets.PresetError, match='"parallel" must be true or false'):
+        release_presets.load("cli", CLI_TARGETS, name="wrong", repo=tmp_path)
+
+
+def test_the_default_presets_build_their_environments_together() -> None:
+    for product, targets in (("cli", CLI_TARGETS), ("manage", MANAGE_TARGETS)):
+        assert release_presets.load(product, targets).parallel is True, product
+
+
+MANAGE_TARGETS = (
+    "linux-amd64",
+    "linux-arm64",
+    "macos",
+    "windows-amd64",
+    "windows-arm64",
+)

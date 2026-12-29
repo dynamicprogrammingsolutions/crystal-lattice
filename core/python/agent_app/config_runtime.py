@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import keyword
@@ -21,7 +22,7 @@ from agent_core.config_scripts import (
     load_script,
     public_exports,
 )
-from .config_merge import is_literal
+from .config_merge import Policies, is_literal, merge_config
 
 
 class ConfigEvaluationError(ValueError):
@@ -194,9 +195,41 @@ class _Namespace(dict[str, Any]):
         return result
 
 
+@dataclass(frozen=True)
+class _Definition:
+    """An atomic, trusted value. Incoming dictionaries cannot create one."""
+
+    value: Any
+
+
+_NATIVE_SCHEMAS = {
+    "tools",
+    "request_options.tools",
+    "request_options.extra_body.tools",
+    "extra_body.tools",
+}
+
+
+def _protect_definitions(value: Any, path: str) -> Any:
+    # Merge ordinary objects, never edit an expression or a template in place.
+    # Lists (including native schemas) are always replaced as a unit.
+    if (
+        path in _NATIVE_SCHEMAS
+        or isinstance(value, list)
+        or (
+            isinstance(value, dict)
+            and (is_literal(value) or "$code" in value or "$template" in value)
+        )
+    ):
+        return _Definition(value)
+    if isinstance(value, dict):
+        return {k: _protect_definitions(v, f"{path}.{k}") for k, v in value.items()}
+    return value
+
+
 def evaluate_runtime_values(
     selected: Mapping[str, Any],
-    overrides: Mapping[str, Any],
+    layers: list[tuple[dict[str, Any], Policies]],
     *,
     cache: RuntimeValueCache | None = None,
     scope: tuple[str, ...] = (),
@@ -205,6 +238,19 @@ def evaluate_runtime_values(
     namespace: _Namespace | None = None
     if "$runtime" in selected:
         _Namespace.validate(selected["$runtime"])
+
+    # Tag the trusted tree before folding in untrusted data. A replaced
+    # definition disappears before any expression runs, even across a reset.
+    merged = {k: _protect_definitions(v, k) for k, v in selected.items() if k != "$runtime"}
+    for values, policies in layers:
+        merged = merge_config(merged, values, default_mode="shallow", policies=policies)
+
+    def materialize(value: Any, path: str, *, inputs: bool = False) -> Any:
+        if isinstance(value, _Definition):
+            return _input_data(value.value) if inputs else visit(value.value, path)
+        if isinstance(value, dict):
+            return {k: materialize(v, f"{path}.{k}", inputs=inputs) for k, v in value.items()}
+        return value
 
     def expression(node: dict[str, Any], path: str) -> Any:
         nonlocal namespace
@@ -216,12 +262,7 @@ def evaluate_runtime_values(
         ):
             raise ConfigEvaluationError(f"{path}.memoize_on: expected setting names")
         if namespace is None:
-            inputs = {
-                k: _input_data(v)
-                for k, v in selected.items()
-                if k not in overrides and k != "$runtime"
-            }
-            inputs.update(overrides)
+            inputs = {k: materialize(v, k, inputs=True) for k, v in merged.items()}
             namespace = _Namespace(selected.get("$runtime", {}), inputs)
         env = namespace
         source = node["$code"]
@@ -257,12 +298,7 @@ def evaluate_runtime_values(
             ) from None
 
     def visit(value: Any, path: str) -> Any:
-        if path in {
-            "tools",
-            "request_options.tools",
-            "request_options.extra_body.tools",
-            "extra_body.tools",
-        }:
+        if path in _NATIVE_SCHEMAS:
             return _input_data(value)
         if isinstance(value, list):
             return [visit(item, f"{path}[{i}]") for i, item in enumerate(value)]
@@ -288,12 +324,6 @@ def evaluate_runtime_values(
             return render_template(text, bindings)
         return {k: visit(v, f"{path}.{k}") for k, v in value.items()}
 
-    values = {}
-    for key, value in selected.items():
-        if key in overrides or key == "$runtime":
-            continue
-        values[key] = visit(value, key)
-    validate_script_sources(
-        values.get("system_message"), selected.get("system_message")
-    )
+    values = {k: materialize(v, k) for k, v in merged.items()}
+    validate_script_sources(values.get("system_message"), selected.get("system_message"))
     return values

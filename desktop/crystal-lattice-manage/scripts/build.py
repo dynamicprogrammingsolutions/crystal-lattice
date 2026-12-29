@@ -29,9 +29,8 @@ Forms
 -----
 `app` is the application alone. `app-with-cli` is the application with one
 released command-line archive as a resource, which the first run installs
-without a download. `cli` is the command-line tool alone: an installer that
-wraps the released archive on Windows; on macOS and Linux nothing is built,
-because the script installers install the released archive as before.
+without a download. (The command-line tool's own Windows installer was a
+third form here, `cli`, until 0.2.7; the tool's release makes it from 0.2.8.)
 
 The command-line archive that an `app-with-cli` build pins is the current
 release for the target, downloaded from where the application downloads it on
@@ -60,12 +59,20 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 
-# One way to reach a build machine, shared with the tool's release command.
+# One way to reach a build machine and one way to reach a Linux container,
+# shared with the tool's release command.
 REPOSITORY_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if REPOSITORY_SCRIPTS not in sys.path:
     sys.path.insert(0, REPOSITORY_SCRIPTS)
 
+from build_container import (  # noqa: E402
+    ensure_image as ensure_container_image,
+)
+from build_container import (  # noqa: E402
+    source_digest as container_source_digest,
+)
 from build_machine import (  # noqa: E402
     SSH_OPTIONS,  # noqa: F401  # the tests read it here
     SYSTEMS,
@@ -75,6 +82,15 @@ from build_machine import (  # noqa: E402
     machine_for_system,
     powershell,
     ssh_command,
+)
+from code_signing import (  # noqa: E402
+    SigningError,
+    is_stapled,
+    notarize,
+    release_key,
+    sign,
+    signing_identity,
+    staple,
 )
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -143,7 +159,7 @@ TARGETS = {
         ),
     )
 }
-FORMS = ("app", "cli", "app-with-cli")
+FORMS = ("app", "app-with-cli")
 
 PE_MACHINES = {0xAA64: "aarch64", 0x8664: "x86_64", 0x14C: "x86"}
 ELF_MACHINES = {183: "aarch64", 62: "x86_64"}
@@ -371,6 +387,39 @@ def config_for(target: Target, form: str, version: str) -> str:
     return json.dumps(config)
 
 
+def signing_environment(
+    target: Target, environ: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """What Tauri needs to sign and notarize a macOS bundle, from the
+    release's key (`scripts/code_signing.py` names the variables); empty
+    for any other target, and when the key is not named — the bundle is
+    then unsigned, and the release says so.
+
+    The identity is `APPLE_SIGNING_IDENTITY` when it is given, else the
+    keychain's "Developer ID Application" identity. A runner whose keychain
+    has no such certificate also needs `APPLE_CERTIFICATE` and
+    `APPLE_CERTIFICATE_PASSWORD`; those pass through as they are.
+    """
+
+    if target.host != "darwin":
+        return {}
+    environ = os.environ if environ is None else environ
+    try:
+        key = release_key(environ)
+        if not key:
+            return {}
+        identity = signing_identity(environ)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    assert identity is not None
+    return {
+        "APPLE_API_KEY": key["key_id"],
+        "APPLE_API_ISSUER": key["issuer_id"],
+        "APPLE_API_KEY_PATH": key["key_path"],
+        "APPLE_SIGNING_IDENTITY": identity,
+    }
+
+
 def build_here(
     target: Target, form: str, version: str, *, disk_image: bool = True
 ) -> None:
@@ -388,6 +437,16 @@ def build_here(
     if target.host == "linux":
         # The AppImage tools mount images otherwise, which a container cannot.
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    env.update(signing_environment(target))
+    signing = env.get("APPLE_SIGNING_IDENTITY")
+    if signing:
+        say(
+            "    The bundle is signed with the Developer ID identity and notarized "
+            "with the release key; notarization waits for Apple (several minutes)."
+        )
+        # The disk image is made below from the stapled application, not by
+        # the bundler, which staples nothing and does not notarize an image.
+        disk_image = False
     run([NPM, "run", "build"], cwd=PACKAGE, env=env)
     command = [
         *tauri_command(),
@@ -433,8 +492,73 @@ def build_here(
             say(
                 "    The application bundle is built; the disk image is missing from this build."
             )
+    if signing:
+        finish_macos_release(
+            target,
+            version,
+            identity=str(signing),
+            key={
+                "key_id": env["APPLE_API_KEY"],
+                "issuer_id": env["APPLE_API_ISSUER"],
+                "key_path": env["APPLE_API_KEY_PATH"],
+            },
+        )
     for leftover in (bundle_directory(target) / "macos").glob("rw.*.dmg"):
         leftover.unlink()
+
+
+def finish_macos_release(
+    target: Target, version: str, *, identity: str, key: Mapping[str, str]
+) -> Path:
+    """What the bundler leaves out on macOS (it notarizes the application
+    it signed, but staples nothing and does not notarize a disk image): the
+    application's staple, and the disk image — made here from the stapled
+    application, signed, notarized and stapled itself. Returns the image."""
+
+    application = bundle_directory(target) / "macos" / f"{PRODUCT}.app"
+    try:
+        if not is_stapled(application):
+            staple(application)
+        image = disk_image_of(application, f"{PRODUCT}_{version}_universal.dmg")
+        sign(image, identity, executable=False)
+        notarize(image, key)
+        staple(image)
+    except SigningError as error:
+        raise BuildError(str(error)) from error
+    say(f"    notarized and stapled: {application.name}; {image.name}")
+    return image
+
+
+def disk_image_of(application: Path, name: str) -> Path:
+    """A compressed disk image holding the application and a link to
+    `/Applications`, made without Finder: a layout written through Finder
+    needs a session macOS lets control it."""
+
+    staging = application.parent / "image-staging"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
+    shutil.copytree(application, staging / application.name, symlinks=True)
+    (staging / "Applications").symlink_to("/Applications")
+    image = application.parent.parent / "dmg" / name
+    image.parent.mkdir(parents=True, exist_ok=True)
+    run(
+        [
+            "hdiutil",
+            "create",
+            "-quiet",
+            "-volname",
+            PRODUCT,
+            "-srcfolder",
+            str(staging),
+            "-ov",
+            "-format",
+            "UDZO",
+            str(image),
+        ],
+        cwd=PACKAGE,
+    )
+    shutil.rmtree(staging, ignore_errors=True)
+    return image
 
 
 def bundle_directory(target: Target) -> Path:
@@ -494,16 +618,22 @@ def collect(
                 shutil.copytree(path, destination, symlinks=True)
             else:
                 shutil.copy2(path, destination)
-            copied.append(
-                {
-                    "file": path.name,
-                    "kind": kind,
-                    "bytes": (
-                        destination.stat().st_size if destination.is_file() else None
-                    ),
-                    "sha256": sha256(destination) if destination.is_file() else None,
-                }
-            )
+            entry = {
+                "file": path.name,
+                "kind": kind,
+                "bytes": destination.stat().st_size if destination.is_file() else None,
+                "sha256": sha256(destination) if destination.is_file() else None,
+            }
+            if (
+                target.host == "darwin"
+                and sys.platform == "darwin"
+                and kind in ("application", "disk-image")
+            ):
+                # Stated where it can be checked: the publisher reads it where
+                # it cannot (its runner is Linux), instead of saying "not
+                # checked" of a notarized image (the index of 0.2.6 did).
+                entry["signature"] = macos_signature(destination)
+            copied.append(entry)
     manifest = {
         "product": PRODUCT,
         "version": version,
@@ -524,17 +654,6 @@ def build(args: argparse.Namespace) -> int:
     version = args.version or package_version()
     say(f"== {PRODUCT} {version}: {target.name}, {args.form}")
 
-    if args.form == "cli":
-        if target.host != "win32":
-            say(
-                "Nothing to build: the command-line tool alone is installed by the script installers, from the released archive."
-            )
-            say(
-                f"    {DOWNLOAD_BASE_URL}/{archive_name(released_version(), target.archives[0])}"
-            )
-            return 0
-        return build_cli_installer(target, args, version)
-
     if target.host != here:
         return build_elsewhere(target, args, version)
 
@@ -553,57 +672,34 @@ def build(args: argparse.Namespace) -> int:
     return 0
 
 
+#: What the image is built from: the Dockerfile and the package list it reads.
+IMAGE_SOURCES = ("linux.Dockerfile", "linux-packages.txt")
+
+
 def image_source_digest() -> str:
-    """What the image is built from: the Dockerfile and the package list it reads."""
-    digest = hashlib.sha256()
-    for name in ("linux.Dockerfile", "linux-packages.txt"):
-        digest.update((PACKAGE / "scripts" / name).read_bytes())
-    return digest.hexdigest()[:16]
+    """What the image is built from (`scripts/build_container.py`)."""
 
-
-def image_exists(tag: str) -> bool:
-    """Whether the image exists and was built from its files as they are."""
-    wanted = image_source_digest()
-    inspect = subprocess.run(
-        [
-            "docker",
-            "image",
-            "inspect",
-            tag,
-            "--format",
-            '{{index .Config.Labels "io.crystallattice.dockerfile"}}',
-        ],
-        capture_output=True,
-        text=True,
+    return container_source_digest(
+        *(PACKAGE / "scripts" / name for name in IMAGE_SOURCES)
     )
-    return inspect.returncode == 0 and inspect.stdout.strip() == wanted
 
 
 def ensure_image(arch: str, docker: str | None, rebuild: bool = False) -> str:
     """The Linux build image for one architecture, built when it is missing or
-    older than its Dockerfile."""
+    older than its Dockerfile (`scripts/build_container.py`, shared with the
+    tool's release command)."""
+
     tag = f"{IMAGE}:{arch}"
-    if rebuild or not image_exists(tag):
-        dockerfile = PACKAGE / "scripts" / "linux.Dockerfile"
-        say(f"== building the image {tag}")
-        source = image_source_digest()
-        run(
-            [
-                "docker",
-                "build",
-                "--platform",
-                str(docker),
-                "-t",
-                tag,
-                "--label",
-                f"io.crystallattice.dockerfile={source}",
-                "-f",
-                str(dockerfile),
-                str(PACKAGE),
-            ],
-            cwd=REPOSITORY,
-        )
-    return tag
+    return ensure_container_image(
+        tag,
+        dockerfile=PACKAGE / "scripts" / "linux.Dockerfile",
+        context=PACKAGE,
+        platform=str(docker),  # type: ignore[arg-type]
+        sources=[PACKAGE / "scripts" / name for name in IMAGE_SOURCES],
+        rebuild=rebuild,
+        run=lambda argv: run(list(argv), cwd=REPOSITORY),
+        log=say,
+    )
 
 
 def build_in_container(target: Target, args: argparse.Namespace, version: str) -> int:
@@ -693,13 +789,14 @@ def machine_for(target: Target, args: argparse.Namespace) -> Machine | None:
 
 
 #: What a build needs from outside the package: the workspace's manifest and
-#: lock file (npm reads them), and the tool's script installer, which the
-#: tool's installer of the `cli` form wraps.
+#: lock file (npm reads them), the shared helpers of the repository's scripts
+#: (reaching a machine, reaching a container).
 OUTSIDE_PACKAGE = (
     Path("package.json"),
     Path("package-lock.json"),
     Path("scripts/build_machine.py"),
-    Path("application/python/scripts/install.ps1"),
+    Path("scripts/build_container.py"),
+    Path("scripts/code_signing.py"),
 )
 
 
@@ -923,86 +1020,6 @@ def build_elsewhere(target: Target, args: argparse.Namespace, version: str) -> i
     return build_on_machine(target, args, version, machine)
 
 
-def find_makensis() -> str:
-    """The NSIS compiler: on the PATH, or where the bundler keeps its copy."""
-    candidates = [
-        shutil.which("makensis"),
-        os.path.expandvars(r"%LOCALAPPDATA%\tauri\NSIS\makensis.exe"),
-        str(Path.home() / "Library" / "Caches" / "tauri" / "NSIS" / "makensis"),
-    ]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return candidate
-    raise BuildError(
-        "makensis (NSIS) is not installed: `brew install makensis` on macOS, "
-        "`choco install nsis` on Windows, `apt install nsis` on Linux"
-    )
-
-
-def build_cli_installer(
-    target: Target, args: argparse.Namespace, version: str | None
-) -> int:
-    """The installer of the command-line tool alone: the released archive and
-    the script installer in one Windows installer. Its version is the tool's."""
-    pinned = pin_archives(target, args.cli_archive, args.cli_version)
-    archive = staging(target) / pinned[0]["file"]
-    cli_version = pinned[0]["version"]
-    arch = target.archives[0].removeprefix("windows-")
-    out = RELEASES / cli_version / target.name / "cli"
-    out.mkdir(parents=True, exist_ok=True)
-    installer = out / f"Crystal Lattice CLI_{cli_version}_{arch}-setup.exe"
-    say(f"== Crystal Lattice CLI {cli_version}: the installer alone, {target.name}")
-    # Options with a dash (on macOS a slash is a path), and the defines
-    # before the script, as makensis reads them.
-    defines = {
-        "VERSION": cli_version,
-        "ARCH": arch,
-        "ARCHIVE": str(archive),
-        "ARCHIVE_NAME": archive.name,
-        "STEM": archive.name.removesuffix(".zip"),
-        # The installed directory's name: the archive's without the package's
-        # prefix, as the installer script names it.
-        "FOLDER": archive.name.removesuffix(".zip")[len(ARCHIVE_PACKAGE) + 1 :],
-        "ICON": str(PACKAGE / "src-tauri" / "icons" / "icon.ico"),
-        "INSTALL_PS1": str(
-            REPOSITORY / "application" / "python" / "scripts" / "install.ps1"
-        ),
-        "UNINSTALL_PS1": str(PACKAGE / "scripts" / "uninstall-cli.ps1"),
-        "RUNNER_PS1": str(PACKAGE / "scripts" / "run-script-with-log.ps1"),
-        "OUTPUT": str(installer),
-    }
-    run(
-        [
-            find_makensis(),
-            "-V2",
-            *(f"-D{name}={value}" for name, value in defines.items()),
-            str(PACKAGE / "scripts" / "cli-installer.nsi"),
-        ],
-        cwd=PACKAGE,
-    )
-    del version
-    manifest = {
-        "product": "Crystal Lattice CLI",
-        "version": cli_version,
-        "target": target.name,
-        "form": "cli",
-        "builtAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "builtOn": platform.platform(),
-        "artifacts": [
-            {
-                "file": installer.name,
-                "kind": "installer",
-                "bytes": installer.stat().st_size,
-                "sha256": sha256(installer),
-            }
-        ],
-        "cliArchives": pinned,
-    }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    say(f"== done: {installer} ({installer.stat().st_size / 1_048_576:.1f} MB)")
-    return 0
-
-
 # ---------------------------------------------------------------------------
 # Verification: the artifacts as they are
 # ---------------------------------------------------------------------------
@@ -1120,11 +1137,14 @@ def macos_signature(path: Path) -> str:
         (line for line in detail.stderr.splitlines() if line.startswith("Authority=")),
         "",
     )
-    assessed = subprocess.run(
-        ["spctl", "--assess", "--type", "execute", "-v", str(path)],
-        capture_output=True,
-        text=True,
-    )
+    # A disk image is assessed as something to open, not as a program
+    # (asked as a program, Gatekeeper rejects every image, signed or not).
+    command = ["spctl", "--assess", "-v"]
+    if path.suffix == ".dmg":
+        command[2:2] = ["-t", "open", "--context", "context:primary-signature"]
+    else:
+        command[2:2] = ["--type", "execute"]
+    assessed = subprocess.run([*command, str(path)], capture_output=True, text=True)
     gatekeeper = (
         "Gatekeeper accepts it"
         if assessed.returncode == 0

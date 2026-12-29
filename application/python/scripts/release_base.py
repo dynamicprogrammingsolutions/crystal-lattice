@@ -11,6 +11,8 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import subprocess
+import threading
+import time
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -116,6 +118,29 @@ def git(repo: Path, *args: str) -> str:
         text=True,
     )
     return result.stdout.strip()
+
+
+def commit_on_origin(repo: Path, commit: str) -> bool:
+    """Whether the origin holds ``commit`` under one of its branches. GitHub
+    fetches a build's commit there, so a commit that was never pushed fails
+    the build's checkout with "not our ref" (2026-12-28: a commit built
+    before it was pushed). The origin's branches are fetched first: this
+    looks, and changes nothing but what this repository knows of them."""
+
+    try:
+        subprocess.run(
+            ["git", "-C", str(repo), "fetch", "--quiet", "origin"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        listed = git(repo, "branch", "-r", "--contains", commit)
+    except subprocess.CalledProcessError as error:
+        raise ReleaseError(
+            "the origin's branches could not be read: "
+            + (error.stderr or "").strip()[-200:]
+        ) from error
+    return bool(listed)
 
 
 def resolve_commit(repo: Path, sha: str | None) -> str:
@@ -257,6 +282,7 @@ def release_checks(
     current_version: Callable[[], str | None] | None = None,
     to_build: dict[str, str] | None = None,
     probe: Callable[[str, str], str | None] | None = None,
+    commit_on_origin: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Everything a release of ``commit`` will require, looked at and not
     touched. A product passes what it knows: what the store lacks, how to ask
@@ -339,6 +365,26 @@ def release_checks(
                     True,
                     f"{version} is {state}; {current} is current",
                 )
+    if commit_on_origin and any(
+        place == "github" for place in (to_build or {}).values()
+    ):
+        # GitHub fetches the commit from the origin: one that was never
+        # pushed fails the build's checkout ("not our ref").
+        try:
+            pushed = commit_on_origin()
+        except ReleaseError as error:
+            noted("the commit is on the origin", False, str(error), blocking=True)
+        else:
+            noted(
+                "the commit is on the origin (GitHub builds it there)",
+                pushed,
+                (
+                    "on the origin"
+                    if pushed
+                    else f"{commit[:12]} is not on the origin: push it before building"
+                ),
+                blocking=True,
+            )
     for where in ("machine", "local", "container"):
         names = sorted(
             target for target, place in (to_build or {}).items() if place == where
@@ -369,3 +415,151 @@ def release_checks(
         "buildable_now": buildable,
         "checks": checks,
     }
+
+
+class LaneOutput:
+    """A ``sys.stdout`` for lanes that run together: what a lane prints in
+    its own thread stays its own, and everything else goes on as before.
+    A lane's lines are also written to its log file as they happen, so that
+    a long build can be followed while it runs."""
+
+    def __init__(
+        self, real: Any, lines: dict[str, list[str]], logs: dict[str, Any]
+    ) -> None:
+        self.real = real
+        self.lines = lines
+        self.logs = logs
+        self.owners: dict[int, str] = {}
+
+    def claim(self, title: str, log: Any = None) -> None:
+        """Called by a lane's thread first: from here on, its output is kept."""
+
+        self.owners[threading.get_ident()] = title
+        self.lines[title] = []
+        if log is not None:
+            self.logs[title] = log
+
+    def write(self, text: str) -> int:
+        title = self.owners.get(threading.get_ident())
+        if title is None:
+            self.real.write(text)
+        else:
+            self.lines[title].append(text)
+            log = self.logs.get(title)
+            if log is not None:
+                log.write(text)
+                log.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        self.real.flush()
+
+    def isatty(self) -> bool:
+        return False
+
+
+Lane = tuple[str, Callable[[], Any]]
+
+
+def lane_log(directory: Path, title: str) -> Path:
+    """Where a lane's output is written while it runs."""
+
+    safe = "".join(
+        letter if letter.isalnum() or letter in "-." else "_" for letter in title
+    )
+    return directory / f"{safe}.log"
+
+
+def run_lanes(
+    lanes: list[Lane],
+    *,
+    together: bool,
+    log: Callable[[str], None] = print,
+    say: Callable[[str], None] | None = None,
+    lane_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Run each lane — a title and the work that builds and stores what one
+    environment builds — and return what each returned, by title.
+
+    One after another (``together`` false): in the order given, stopping at
+    the first failure, the output as it happens. Together: all at once, each
+    in its own thread; a lane says when it starts, its output is written to
+    ``lane_dir/<title>.log`` as it happens (when ``lane_dir`` is given) and
+    shown under its title when all are done — the tail of a lane that
+    succeeded, all that matters of one that failed; a failure in one lane
+    does not stop the others, and the failures are raised together.
+    """
+
+    if not together:
+        return {title: work() for title, work in lanes}
+    import sys
+
+    lines: dict[str, list[str]] = {}
+    logs: dict[str, Any] = {}
+    proxy = LaneOutput(sys.stdout, lines, logs)
+    results: dict[str, Any] = {}
+    failures: dict[str, BaseException] = {}
+    began: dict[str, float] = {}
+    ended: dict[str, float] = {}
+    tell = say or log
+    if lane_dir is not None:
+        lane_dir.mkdir(parents=True, exist_ok=True)
+
+    def one(title: str, work: Callable[[], Any]) -> None:
+        handle = (
+            open(lane_log(lane_dir, title), "a", encoding="utf-8")
+            if lane_dir is not None
+            else None
+        )
+        proxy.claim(title, handle)
+        began[title] = time.monotonic()
+        try:
+            results[title] = work()
+        except BaseException as error:  # noqa: BLE001  # reported with the others
+            failures[title] = error
+        finally:
+            ended[title] = time.monotonic()
+            if handle is not None:
+                handle.close()
+
+    real = sys.stdout
+    sys.stdout = proxy
+    try:
+        threads = [
+            threading.Thread(
+                target=one, args=(title, work), name=f"lane {title}", daemon=True
+            )
+            for title, work in lanes
+        ]
+        for thread in threads:
+            thread.start()
+        for title, _ in lanes:
+            log(
+                f"== {title}: started"
+                + (f" (its output: {lane_log(lane_dir, title)})" if lane_dir else "")
+            )
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.stdout = real
+    for title, _ in lanes:
+        if title in failures:
+            log(f"== {title}: FAILED")
+            tail = "".join(lines.get(title, []))
+            if tail.strip():
+                tell("\n".join(tail.splitlines()[-25:]))
+        else:
+            minutes = (ended[title] - began[title]) / 60
+            log(f"== {title}: done after {minutes:.0f} min")
+    for title, _ in lanes:
+        if title not in failures:
+            output = "".join(lines.get(title, [])).rstrip()
+            if output:
+                kept = "\n".join(output.splitlines()[-12:])
+                tell(f"--- {title} (last lines; all of it in its log) ---\n{kept}")
+    if failures:
+        raise ReleaseError(
+            "built together, these lanes failed: "
+            + "; ".join(f"{title}: {failures[title]}" for title in failures)
+        )
+    return results

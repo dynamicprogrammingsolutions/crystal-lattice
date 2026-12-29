@@ -6,7 +6,8 @@ Authentik. Choose the command for the change you want to deploy.
 | Command | Effect on an existing installation |
 |---|---|
 | `npm run deploy:bridge` | Sync committed source and rebuild the bridge. Preserve the existing Authentik blueprint directory. |
-| `npm run deploy:authentik` | Update the two managed sign-in blueprints in running Authentik. All services stay up. |
+| `npm run deploy:authentik` | Update the configured identity profile: base blueprints, plus enrollment and providers for a portal installation. |
+| `npm run deploy:portal` | Recreate the account portal using its prepared image and matching identity revision. |
 
 ## Redeploy an already configured project
 
@@ -17,20 +18,54 @@ project name and a private Compose override with absolute data paths. Start
 PostgreSQL and both Authentik services, then the bridge; wait for public OIDC
 discovery before logging in.
 
-Set up the ignored deployment settings once per checkout:
+Set up a shared target once per user:
 
 ```bash
-mkdir -p .crystal
+mkdir -p ~/.config/crystal-lattice
 cp bridge-elixir/deploy/remote-docker/configured.env.example \
-  .crystal/bridge-deploy.env
-chmod 600 .crystal/bridge-deploy.env
+  ~/.config/crystal-lattice/bridge-target.env
+chmod 600 ~/.config/crystal-lattice/bridge-target.env
 ```
+
+Each package entry point loads its own file from that directory:
+
+| Command | File |
+|---|---|
+| `deploy:bridge` | `bridge-deploy.env` |
+| `deploy:authentik` | `authentik-deploy.env` |
+| `deploy:portal` | `portal-deploy.env` |
+
+Create the files for the commands you use. Each can include the shared target:
+
+```bash
+. "$HOME/.config/crystal-lattice/bridge-target.env"
+```
+
+Use `CRYSTAL_LATTICE_CONFIG_DIR` to select another configuration directory,
+following the release commands' convention. Files contain assignments, optional
+`export`, and `. file` or `source file` includes. Values can use `$NAME` and
+`${NAME}`. These are configuration files, not executable Bash scripts: functions
+and command substitution are not executed. Keep them protected with mode `0600`.
+Existing non-empty environment values win; no manual `source` step is needed.
+A missing optional file is acceptable when the required values are exported.
+
+Choose `BRIDGE_AUTHENTIK_PROFILE=base` for a standalone issuer or `portal` for
+an installation with the account portal. The portal profile also needs
+`BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE`. Shared settings may include an
+assignment-only private target file using an absolute path. Public tools do
+not require a private repository. Root entry points use Python 3.10+; environment
+loading uses its standard library and needs no virtual environment.
+
+Use `-- --config /path/to/another.env` to choose another target. Use
+`-- --sha <commit>` to deploy a committed revision to a prepared project.
+`-- --check` validates local settings and prints the target, revision and scope
+without contacting the server. There is no checkout-local configuration fallback.
 
 Edit its SSH target, public URL and remote paths. `BRIDGE_REMOTE_DIR` must
 be an absolute dedicated source-only directory, initially empty.
 `BRIDGE_REMOTE_ENV_FILE` and optional `BRIDGE_COMPOSE_OVERRIDE` point to
-existing private files outside it. Both commands load this trusted shell file
-from the checkout. Each contributor sets up their own target and SSH access.
+existing private files outside it. Each contributor sets up their own target
+and SSH access. Do not copy deployment settings into each worktree.
 
 Run the bridge command from the repository root after committing bridge changes.
 
@@ -76,8 +111,8 @@ to the Docker Compose plugin. Check `docker compose version` as that user.
    the identity service restart. Build the portal for the target architecture
    from the same commit, for example `docker build -t crystal-admin:release bridge-admin`.
    Load or pull that image on the target before running the helper.
-2. Set `BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE` in your local private
-   deployment file. In the **remote** private environment, set
+2. Set `BRIDGE_AUTHENTIK_PROFILE=portal`, `BRIDGE_ADMIN_URL` and
+   `BRIDGE_ADMIN_IMAGE` in your local deployment file. In the **remote** private environment, set
    `AUTHENTIK_URL` to the issuer and both `BRIDGE_ADMIN_URL` and
    `BRIDGE_PUBLIC_URL` to the same bridge HTTPS origin without a trailing slash.
    For a separate operator site, keep its own origin in `BRIDGE_ADMIN_URL`. Add the [SMTP and registration
@@ -109,11 +144,10 @@ other path. Validate with `sudo nginx -t` before reloading. The portal pages
 become available after the portal starts. Keep `/health` on the bridge and
 check the portal at `/api/public`.
 
-Load the local SSH settings and install the identity profile.
+Install the configured identity profile using the saved local settings.
 
 ```bash
-source .crystal/bridge-deploy.env
-bridge-elixir/deploy/remote-docker/portal.sh identity
+npm run deploy:authentik
 ```
 
 For the first installation only, load `AUTHENTIK_URL` and
@@ -136,14 +170,14 @@ private environment. Keep the bootstrap token out of the web container.
 Start the portal and sign in at `/admin` on `BRIDGE_ADMIN_URL`.
 
 ```bash
-bridge-elixir/deploy/remote-docker/portal.sh up
+npm run deploy:portal
 ```
 
 For an application-only update load the new image, change `BRIDGE_ADMIN_IMAGE`
-and run `up`. A changed profile requires `identity` first. Do not repeat the
-one-time bootstrap. To roll back, select the previous image and set
-`BRIDGE_ADMIN_REVISION` to its matching full Git revision. Apply `identity`
-then `up`, keeping your original secrets. Changing registration or SMTP also
+and run `deploy:portal`. A changed profile requires `deploy:authentik` first.
+Do not repeat the one-time bootstrap. To roll back, select the previous image and set
+the revision with `-- --sha <commit>` for both commands. Apply `deploy:authentik`
+then `deploy:portal`, keeping your original secrets. Changing registration or SMTP also
 requires reapplying the identity settings. The helper leaves public routing,
 certificates and host capacity to the operator.
 
@@ -170,8 +204,8 @@ mounts its credential filter at `/data/user_settings.py`. The portal supplies
 its own settings there and loads the same filter from `/data/crystal_logging.py`.
 Preserve any custom settings before applying the profile. For an existing
 portal deployment, apply the matching identity release to update the filter.
-A bridge-only deployment or a sign-in blueprint update leaves the running
-issuer unchanged.
+A bridge-only deployment leaves the running issuer unchanged. A portal-enabled
+identity update recreates the two issuer services with the matching profile.
 
 Create `bridge-social.env` beside the remote private runtime environment file.
 Set mode `0600`. Use Compose environment syntax with one assignment per line
@@ -180,8 +214,8 @@ for `BRIDGE_GOOGLE_CLIENT_ID`, `BRIDGE_GOOGLE_CLIENT_SECRET`,
 `BRIDGE_APPLE_PRIVATE_KEY`. Supply the PEM contents in a quoted multiline
 value. Only the two Authentik containers receive the provider credentials.
 
-Load the same target, portal URL and image as the installed portal. Run
-`bridge-elixir/deploy/remote-docker/portal.sh identity` from the checkout.
+Keep the same target, portal URL and image in the saved configuration. Run
+`npm run deploy:authentik` from the checkout.
 Allow a brief interruption to login. The command keeps the private overrides
 and imports the three portal blueprints and both social sources. It selects
 both on the managed sign-in screen. Keep the protected file in place for later
@@ -194,8 +228,8 @@ both sources in Authentik and restore a compatible profile from backup.
 
 Use this command on a prepared host with both Authentik services running and
 the bundled `deploy/authentik/blueprints` directory mounted at
-`/blueprints/custom`. The same `.crystal/bridge-deploy.env` works without an
-additional administrator token. The SSH user needs access to Compose and
+`/blueprints/custom`. The shared target settings work without an additional
+administrator token. The SSH user needs access to Compose and
 permission to create a backup beside the source directory. Use Bash on the
 host, `tar` on both machines, `shasum` locally and `sha512sum` on the host.
 
@@ -206,7 +240,7 @@ npm run deploy:authentik
 ```
 
 This updates `crystal-lattice-login.yaml` and `crystal-bridge.yaml` from the
-checked-out commit. The command stops before replacing uncommitted local edits
+selected commit. The command stops before replacing uncommitted local edits
 or unrecognized remote versions. If it reports an unfamiliar file, check that
 your checkout has the deployed Git history and review any server edits.
 
@@ -214,8 +248,9 @@ For changed files the command prints the backup directory, installs each
 file with an atomic rename and waits for the worker to apply both. It checks
 the applied file hashes, bridge health, HTTP capabilities and the public OIDC
 issuer advertised by the bridge. Repeating an unchanged deployment checks the
-installation without another backup. The command leaves the images, branding
+installation without another backup. The base update leaves the images, branding
 assets, optional social-source files and private runtime settings alone.
+For a portal-enabled profile the command then applies the enrollment and provider profile and may briefly interrupt login.
 
 If verification fails after replacement, inspect the blueprint status
 and the Authentik worker logs. The backup contains the prior YAML files only.

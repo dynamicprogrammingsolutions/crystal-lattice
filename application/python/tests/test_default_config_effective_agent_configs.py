@@ -1030,3 +1030,26 @@ def test_default_config_pricing_includes_resolve_per_model_rates() -> None:
         "completion": 0.5,
     }
     assert "token_rates" not in resolved["agents"]["zai"]
+
+
+def test_zai_nested_override_preserves_agent_thinking() -> None:
+    from agent_app.config import (
+        build_agent_config,
+        load_resolved_config,
+        resolve_request_config,
+    )
+
+    path = APP_PY / "agent_terminal_app/default_config/config.json"
+    config, _, _ = load_resolved_config(path, env={})
+    base = build_agent_config(config, "zai")
+    request = {"request_options": {"reasoning_effort": "high"}}
+    assert resolve_request_config(base, request)["request_options"] == {
+        "reasoning_effort": "high",
+        "thinking": {"type": "enabled", "clear_thinking": False},
+    }
+    assert (
+        resolve_request_config(base, {"$merge": "shallow", **request})[
+            "request_options"
+        ]
+        == request["request_options"]
+    )

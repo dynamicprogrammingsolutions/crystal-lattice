@@ -59,6 +59,14 @@ deploy/aws-desktop-downloads/publish-assets.sh \
   --dry-run
 ```
 
+With the download, the publisher writes the website's release document
+(`crystal-lattice-desktop/website-release.yaml`, from the release's
+`release-metadata.json`: the version, the build number, the minimum macOS,
+the architectures, the disk image's name, address and digest), which the
+website's build fetches like the tool's and the application's. Its last line
+on the document says `changed` or `same`; the release workflow starts the
+website's deployment when it changed.
+
 Smoke-test the public artifact after publication:
 
 ```bash

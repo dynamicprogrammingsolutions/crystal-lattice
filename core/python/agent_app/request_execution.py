@@ -387,15 +387,8 @@ class SessionRequestCoordinator:
             if ctx is None:
                 raise KeyError(f"Session {session_id!r} not found")
             core, base_config, session = ctx
-            session_metadata = (
-                session.metadata if isinstance(session.metadata, dict) else {}
-            )
-            stored_overrides = session_metadata.get("overrides")
-            effective_overrides = {
-                **(stored_overrides if isinstance(stored_overrides, dict) else {}),
-                **request_overrides,
-            }
-
+            # Keep request data separate. The resolver applies the session's
+            # current settings first, including its policy and explicit resets.
             try:
                 operation = self._operations.reserve(
                     operation_id=request_id,
@@ -426,7 +419,7 @@ class SessionRequestCoordinator:
                         core=core,
                         base_config=base_config,
                         session=session,
-                        overrides=effective_overrides,
+                        overrides=request_overrides,
                         message=message,
                     )
                 baseline_file_state = self._app.get_session_file_state(session_id)
@@ -442,7 +435,7 @@ class SessionRequestCoordinator:
                 core=core,
                 base_config=base_config,
                 session=session,
-                overrides=effective_overrides,
+                overrides=request_overrides,
                 request_id=request_id,
                 baseline_file_state=baseline_file_state,
                 operation=operation,

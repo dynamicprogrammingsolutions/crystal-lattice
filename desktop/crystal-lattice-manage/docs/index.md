@@ -18,9 +18,9 @@ tool, so nothing else is downloaded and the first run works offline. The
 application alone is offered as the smaller alternative; the tool alone is
 [installed from the same page](../../../application/python/docs/installation.md).
 
-The installers are not signed in this release. Windows shows a SmartScreen
-warning: choose **More info** and then **Run anyway**. On macOS, open the
-application from the context menu once.
+The Windows installers are not signed in this release: Windows shows a
+SmartScreen warning; choose **More info** and then **Run anyway**. The
+macOS application is signed and notarized (from 0.2.7): open it as usual.
 
 No administrator rights are needed. After installing, open Crystal Lattice
 Manage from the Start menu or from Applications. Its icon appears in the

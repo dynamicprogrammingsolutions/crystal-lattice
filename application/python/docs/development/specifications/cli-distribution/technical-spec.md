@@ -563,7 +563,7 @@ with the result of the commit's test job; what is not released goes after
 thirty days. An archive enters the store only after its scenarios passed.
 
 A version tag releases, and builds nothing. It requires the tagged commit's
-six archives, their records and its test result in the store, verifies every
+six archives, its two Windows installers, their records and its test result in the store, verifies every
 digest, and verifies that the tag's version is the one the commit declares: a
 release tags the commit it was built from. The build workflow starts on demand
 only, by hand or through `cli:release:build`, for any commit; the tag starts

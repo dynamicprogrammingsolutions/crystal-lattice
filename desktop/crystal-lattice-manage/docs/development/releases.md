@@ -150,6 +150,14 @@ Each ends with one line of JSON; `-- --sha <commit>` names the commit (default:
 the checkout's head). What a release must hold to is the
 [release specification](specifications/release/index.md).
 
+The version is the commit's `package.json`. The bundle's configuration and
+the Rust crate's two files carry the same number, and one script moves them
+together: `npm run manage:release:version` bumps the patch part (or
+`-- --version X.Y.Z` sets a minor or a major one) and refuses when the files
+that carry the number disagree. Set it before the commit is merged. A release tags the
+commit it was built from, so a version that is already released cannot be
+released again from another commit: `plan` says so.
+
 | Where | Targets | Needs there |
 | --- | --- | --- |
 | The maintainer's Mac (`local`) | `macos` | Node and Rust, both Mac targets |
@@ -185,16 +193,22 @@ commit's `package.json` declares — and the tag starts
 `.github/workflows/release-crystal-lattice-manage.yml`: it takes the ten
 forms from the store, verifies each against its record, lays them out under
 their published names, creates the GitHub Release, publishes to the download
-domain, checks the public downloads from outside, and updates the website's
-release metadata. It runs in the `manage-release` environment, whose branch
+domain, checks the public downloads from outside, and publishes the
+website's two release documents to the download domain, where the
+website's build fetches them; when they changed, the website's deployment
+is started. Nothing is committed to the repository (Q-74-1). It runs on a
+Linux runner, where nothing can read a Mac image's signature: the publisher
+takes the statement the build wrote into each Mac form's manifest, on the
+Mac that made it. It runs in the `manage-release` environment, whose branch
 policies admit only `main` and the version tags. Nothing pauses for a review:
 pushing the tag is the release's deliberate act. A run that failed can be
 repeated: `npm run manage:release:publish` starts the workflow for the tag
 that exists, and a file already published with the same bytes is left as it
 is.
 
-The release is unsigned: the workflow tells the publisher so
-(`--allow-unsigned`), and the website's metadata says it.
+A release with a form that is not signed: the workflow tells the
+publisher so (`--allow-unsigned`), and the website's metadata names what is
+not signed.
 
 ### "Current", a rehearsal, and the plumbing
 
@@ -208,8 +222,9 @@ stops after the draft GitHub Release.
 People use `plan`, `build` (`run` in the command) and `publish` (`release`
 in the command). The rest is plumbing: `build` (one form), `store …`,
 `targets`, `status`, `publish-from-store` (what the workflow runs), and
-`site` (the website's metadata, for both products; the release workflows
-run it, nobody needs to by hand).
+`site` (the website's two release documents, for both products, from what
+the domains serve; the release workflows write and publish them, nobody
+needs to by hand).
 
 ### Failures met, and what they mean
 
@@ -217,6 +232,8 @@ run it, nobody needs to by hand).
 | --- | --- | --- |
 | `the tag … names another commit … bump it before building` | The commit's `package.json` declares a version that another commit already released | Bump the version, commit, build again |
 | `the machine does not answer (…)` or `no machine is named for windows-arm64` | The Windows machine is off or not named | Start it and set its variables, or pass `--machine user@host` |
+| `built together, these lanes failed: …` | More than one environment built at once (`parallel` in the preset) and one of them failed; the others ran to their end and stored what they built | The message names each failure; its output is under the lane's title above it. Build again: what was stored is not built again |
+| `… is not on the origin, and GitHub builds … from there: push the commit before building` | GitHub fetches the commit from the origin, and it was built before it was pushed (run 52362856511 failed its checkout: "not our ref") | Push the commit, then build again; `plan` says it beforehand |
 | `docker is installed here but not running` | The container form needs the Docker daemon | Start Docker; `plan` again |
 | `Refusing to overwrite a published object` | A file of this version is published with other bytes: a version is immutable | Publish under another version |
 | `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |
@@ -227,6 +244,30 @@ run it, nobody needs to by hand).
 
 ## Signing
 
-No package is signed yet. With the signing variables in the environment of
-the release workflow, Tauri signs and notarizes the Mac packages; Windows
-signing waits for the Azure Artifact Signing account.
+The macOS application is signed and notarized when it is built on a Mac
+where the release's key is named — `CRYSTAL_APPLE_KEY_ID`,
+`CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (locally, `source
+~/.config/crystal-lattice/apple-release.env`), the key both macOS
+applications notarize with — and the keychain holds the "Developer ID
+Application" certificate (`security find-identity -v -p codesigning`). A
+runner whose keychain has no such certificate also needs
+`APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`, as Tauri reads them.
+
+Tauri signs the bundle with the hardened runtime and notarizes it. The
+build then finishes what the bundler leaves out (it staples nothing and
+does not notarize an image): it staples the application, makes the disk
+image from the stapled application, and signs, notarizes and staples the
+image. The record of the form says for each artifact whether it is signed
+and whether Gatekeeper accepts it.
+
+An application that carries the tool (`app-with-cli`) is notarized as a
+whole, and Apple's service unpacks the tool's archive to look inside: the
+archive must hold code signed for distribution, which the tool's own build
+sees to on a Mac with the same key (the tool from 0.2.7). A refusal names
+the files it is about, and stops the build. A submission that stalls — the
+service lists nothing of it and the upload holds no connection (seen once,
+2026-12-28) — is made again after fifteen minutes, up to three times; the
+service's verdict is never asked for twice.
+
+The Windows and Linux packages are not signed; Windows signing waits for
+the Azure Artifact Signing account.

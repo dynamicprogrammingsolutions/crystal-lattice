@@ -248,6 +248,24 @@
       }
     },
     {
+      "label": "Release: Manage: Bump Patch Version",
+      "type": "npm",
+      "script": "manage:release:version",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Release: Desktop: Bump Patch Version",
+      "type": "npm",
+      "script": "desktop:release:version",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
       "label": "Release: Manage: Plan",
       "type": "npm",
       "script": "manage:release:plan",

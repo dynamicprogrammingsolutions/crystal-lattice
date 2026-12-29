@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 from typing import Any
 
 import pytest
@@ -70,6 +71,8 @@ class ManageHub(Hub):
         self.commit = git(self.repo, "rev-parse", "HEAD")
         monkeypatch.setattr(manage, "PACKAGE", package)
         monkeypatch.setattr(manage, "REPOSITORY", self.repo)
+        # This repository has no origin to ask: its commit counts as pushed.
+        monkeypatch.setattr(manage, "commit_is_on_origin", lambda repo, commit: True)
         monkeypatch.setenv("CRYSTAL_RELEASE_WORKTREES", str(tmp_path / "worktrees"))
         # Where the tests run must not say how the command chooses its
         # checkout; one test sets it on purpose.
@@ -298,21 +301,10 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
             }
         ],
     }
-    documents = {
-        f"{base}/latest.json": index,
-        f"{tool_base}/crystal-lattice-cli-v0.2.5-windows-installers.json": {
-            "files": [
-                {
-                    "target": target,
-                    "name": f"crystal-lattice-cli-v0.2.5-{target}-setup.exe",
-                    "url": f"{tool_base}/crystal-lattice-cli-v0.2.5-{target}-setup.exe",
-                    "bytes": 8_000_000,
-                    "sha256": "b" * 64,
-                }
-                for target in ("windows-amd64", "windows-arm64")
-            ]
-        },
-    }
+    # The tool's installers are the tool's release's own from 0.2.8: they
+    # come from the store's records, and no index of them is asked of the
+    # domain (a document of the tool's own is all `fetch_json` answers).
+    documents = {f"{base}/latest.json": index}
     monkeypatch.setattr(manage, "fetch_json", lambda url: documents[url])
     monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
     monkeypatch.setattr(manage, "base_url", lambda profile, environ: base)
@@ -327,7 +319,23 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
                         "name": f"runtime-{target}.tar.gz",
                         "sha256": "c" * 64,
                         "bytes": 1,
-                    }
+                    },
+                    **(
+                        {
+                            "installer": {
+                                "name": f"crystal-lattice-cli-v0.2.5-windows-{system}-setup.exe",
+                                "sha256": "b" * 64,
+                                "bytes": 8_000_000,
+                            }
+                        }
+                        if (
+                            system := {
+                                "windows-amd64": "x64",
+                                "windows-arm64": "arm64",
+                            }.get(target)
+                        )
+                        else {}
+                    ),
                 }
                 for target in manage.ARCHIVE_TARGETS
             }
@@ -345,6 +353,19 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
         "files": 1,
     }
     assert written["cli"]["files"] == 8
+    cli_document = yaml.safe_load((output / "cli.yaml").read_text())
+    installers = [file for file in cli_document["files"] if file["form"] == "installer"]
+    assert [(file["target"], file["name"]) for file in installers] == [
+        (
+            "windows-amd64",
+            "crystal-lattice-cli-v0.2.5-windows-x64-setup.exe",
+        ),
+        (
+            "windows-arm64",
+            "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe",
+        ),
+    ]
+    assert all(file["url"] == f"{tool_base}/{file['name']}" for file in installers)
     manage_document = yaml.safe_load((output / "manage.yaml").read_text())
     assert manage_document["product"] == "Crystal Lattice Manage"
     assert manage_document["cliVersion"] == "0.2.5"
@@ -356,6 +377,31 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
         "installer"
     ] * 2
     assert tool_document["files"][6]["url"].startswith(tool_base)
+
+    # A commit built before the installers were the tool's own (0.2.7's
+    # records name none): the document lists the archives alone.
+    monkeypatch.setattr(
+        manage.driver,
+        "store_report",
+        lambda commit, bucket: {
+            "targets": {
+                target: {
+                    "archive": {
+                        "name": f"runtime-{target}.tar.gz",
+                        "sha256": "c" * 64,
+                        "bytes": 1,
+                    }
+                }
+                for target in manage.ARCHIVE_TARGETS
+            }
+        },
+    )
+    code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
+    assert code == 0, err
+    result = json.loads(out.strip().splitlines()[-1])
+    assert result["written"]["cli"]["files"] == 6
+    tool_document = yaml.safe_load((output / "cli.yaml").read_text())
+    assert [file["form"] for file in tool_document["files"]] == ["archive"] * 6
 
 
 def test_builds_of_one_commit_starting_together_find_the_checkout_whole(
@@ -601,6 +647,62 @@ def test_the_plan_says_where_each_target_is_built_and_what_github_builds(
         "linux-amd64",
     ]
     assert last_json(command(app, "plan", "--without-store")[1])["tests"] is None
+
+
+def test_run_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(manage, "commit_is_on_origin", lambda repo, commit: False)
+    code, out, err = command(app, "run", "--targets", "windows-amd64")
+    assert code == 1
+    assert "is not on the origin, and GitHub builds windows-amd64" in err
+    assert "push the commit before building" in err
+
+
+def test_the_environments_build_together_unless_asked_for_one_at_a_time(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Mac bundle is built here while the Windows machine builds and
+    GitHub runs (the preset's ``parallel``); the local targets alone stay
+    one after another. ``--sequential`` restores one environment at a
+    time."""
+
+    threads: dict[str, int] = {}
+    real_execute = app.execute
+
+    def recording(command: list[str], **kwargs: Any) -> None:
+        if "--target" in command:
+            threads[command[command.index("--target") + 1]] = threading.get_ident()
+        real_execute(command, **kwargs)
+
+    monkeypatch.setattr(manage, "execute", recording)
+    code, out, err = command(
+        app,
+        "run",
+        "--machine",
+        "someone@10.0.0.5",
+        "--targets",
+        "macos,windows-arm64",
+        "--no-wait",
+    )
+    assert code == 0, err
+    # Two environments, two threads, neither the caller's.
+    assert len(set(threads.values())) == 2
+    assert threading.get_ident() not in threads.values()
+
+    threads.clear()
+    code, out, err = command(
+        app,
+        "run",
+        "--machine",
+        "someone@10.0.0.5",
+        "--targets",
+        "linux-arm64",
+        "--no-wait",
+        "--sequential",
+    )
+    assert code == 0, err
+    assert set(threads.values()) == {threading.get_ident()}
 
 
 def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(
@@ -857,8 +959,16 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     # releases and builds nothing.
     assert "push:" not in build and "branches:" not in build and "tags:" not in build
     assert "workflow_dispatch:" in build
-    # The release ends with the website's release metadata.
-    assert "release.py site" in release and "deploy-static-sites.yml" in release
+    # The release ends by publishing the website's release documents to the
+    # download domain and starting the website's deployment when they
+    # changed (Q-74-1); nothing is committed, and no pull request is opened.
+    assert "release.py site" in release
+    assert "deploy/aws-cli-downloads/publish-website-release.sh" in release
+    assert "gh workflow run deploy-static-sites.yml --ref" in release
+    assert "gh pr create" not in release
+    assert "HEAD:refs/heads/" not in release
+    assert "pull-requests: write" not in release
+    assert "actions: write" in release
     assert '- "crystal-lattice-manage-v*"' in release
     assert "environment: manage-release" in release
     assert 'scripts/release.py" build' in build and "--environment github" in build
@@ -868,6 +978,29 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     assert "aws-manage-downloads/smoke.sh" in release
     # The workflow that built on a tag is gone.
     assert not (workflows / "manage-release.yml").exists()
+
+
+def test_a_release_started_by_a_tag_verifies_and_publishes_the_website_documents() -> (
+    None
+):
+    """The first release started by a tag (the tool's 0.2.6, run 52337859595)
+    skipped "Verify published downloads" and "Update the website's release
+    metadata": both steps were conditioned on the workflow's inputs alone, and
+    a push has none. The two options mean something only by hand."""
+
+    workflows = ROOT / ".github" / "workflows"
+    for name in (manage.RELEASE_WORKFLOW, "release-crystal-lattice-cli.yml"):
+        text = (workflows / name).read_text()
+        conditions = [
+            line.strip()
+            for line in text.splitlines()
+            if line.strip().startswith("if:") and "inputs." in line
+        ]
+        assert len(conditions) == 2, name
+        for condition in conditions:
+            assert "github.event_name != 'workflow_dispatch'" in condition, condition
+            assert "inputs.draft != true" in condition, condition
+            assert "inputs.current != false" in condition, condition
 
 
 def test_forms_without_a_file_are_named() -> None:
@@ -904,3 +1037,71 @@ def test_current_is_the_publishers_own_switch(app: ManageHub) -> None:
         "--profile",
     ]
     assert app.uploads() == []
+
+
+def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The document built from local records declared every non-Linux target
+    "not signed" by hand; a Mac form built with the release key is signed,
+    and the publisher's own rule, applied to the files, says so
+    (2026-12-28)."""
+
+    import yaml
+
+    app.build_everything()
+    monkeypatch.setenv(
+        "CLI_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-cli"
+    )
+    monkeypatch.setattr(
+        manage,
+        "base_url",
+        lambda profile, environ: "https://download.example/crystal-lattice-manage",
+    )
+    # The domain is not asked: the tool's document comes from the store's
+    # records and two answers given here.
+    monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
+    monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
+    monkeypatch.setattr(
+        manage.driver,
+        "store_report",
+        lambda commit, bucket: {
+            "targets": {
+                target: {
+                    "archive": {"name": f"a-{target}", "sha256": "0" * 64, "bytes": 1}
+                }
+                for target in manage.ARCHIVE_TARGETS
+            }
+        },
+    )
+    output = app.repo / "site"
+
+    def written() -> list[str]:
+        code, out, err = command(
+            app,
+            "site",
+            "--from-records",
+            app.commit,
+            "--profile",
+            "prod",
+            "--output",
+            str(output),
+        )
+        assert code == 0, err
+        return yaml.safe_load((output / "manage.yaml").read_text())["unsigned"]
+
+    # The hub's stand-in manifest calls every target's first file an
+    # "installer", which the planner reads as a Windows program: every
+    # target is named with the planner's reason, and none is exempted by hand
+    # (Linux was, before).
+    unsigned = written()
+    assert unsigned == [
+        "linux-arm64: not a Windows program",
+        "linux-x64: not a Windows program",
+        "macos-universal: not a Windows program",
+        "windows-arm64: not a Windows program",
+        "windows-x64: not a Windows program",
+    ]
+
+    monkeypatch.setattr(manage, "signature_of", lambda path, kind: "signed")
+    assert written() == []
