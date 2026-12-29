@@ -94,7 +94,7 @@ docs_bucket="$(read_static_output DOCS_BUCKET)"
 landing_distribution_id="$(read_static_output LANDING_CLOUDFRONT_DISTRIBUTION_ID)"
 docs_distribution_id="$(read_static_output DOCS_CLOUDFRONT_DISTRIBUTION_ID)"
 # The web application's outputs exist once its site is in the stack.
-app_bucket="$(read_static_output AppBucket)"
+app_bucket="$(read_static_output APP_BUCKET)"
 app_distribution_id="$(read_static_output APP_CLOUDFRONT_DISTRIBUTION_ID)"
 if [ "$app_bucket" = "None" ]; then app_bucket=""; fi
 if [ "$app_distribution_id" = "None" ]; then app_distribution_id=""; fi
