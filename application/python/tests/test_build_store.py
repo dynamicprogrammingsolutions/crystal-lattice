@@ -316,15 +316,17 @@ def test_a_copy_that_fails_once_is_tried_again_and_one_that_keeps_failing_names_
     ]
 
 
-def test_status_is_complete_only_with_every_archive_and_the_tests(
-    store: Store,
-) -> None:
+def test_status_is_complete_only_with_every_archive(store: Store) -> None:
+    """Complete means every archive is stored with its record; the
+    repository's tests are not a build's to run or record (the user,
+    2026-12-29)."""
+
     build_fake(store.repo, COMMIT, "darwin-arm64")
     build_store.put(store.repo, COMMIT, bucket=BUCKET)
 
     partial = build_store.status(COMMIT, bucket=BUCKET, targets=THREE)
     assert partial["complete"] is False
-    assert partial["tests"] is None
+    assert "tests" not in partial
     assert partial["targets"]["darwin-arm64"]["state"] == "stored"
     assert partial["targets"]["darwin-arm64"]["version"] == "0.2.5"
     assert partial["targets"]["darwin-amd64"] == {"state": "missing"}
@@ -332,21 +334,9 @@ def test_status_is_complete_only_with_every_archive_and_the_tests(
     for target in THREE[1:]:
         build_fake(store.repo, COMMIT, target)
         build_store.put(store.repo, COMMIT, bucket=BUCKET)
-    almost = build_store.status(COMMIT, bucket=BUCKET, targets=THREE)
-    assert almost["complete"] is False
-
-    recorded = build_store.put_tests(
-        COMMIT, {"result": "passed", "workflow": {"run_id": "42"}}, bucket=BUCKET
-    )
-    assert recorded["commit"] == COMMIT
     complete = build_store.status(COMMIT, bucket=BUCKET, targets=THREE)
     assert complete["complete"] is True
-    assert complete["tests"] == {
-        "schema": 1,
-        "commit": COMMIT,
-        "result": "passed",
-        "workflow": {"run_id": "42"},
-    }
+    assert all(complete["targets"][name]["state"] == "stored" for name in THREE)
 
     # A record whose archive is gone does not count.
     store.object(
@@ -461,7 +451,6 @@ def test_a_commit_with_nothing_in_the_store_is_only_missing(store: Store) -> Non
     report = build_store.status(COMMIT, bucket=BUCKET)
 
     assert report["complete"] is False
-    assert report["tests"] is None
     assert all(state == {"state": "missing"} for state in report["targets"].values())
     assert len(report["targets"]) == 6
 

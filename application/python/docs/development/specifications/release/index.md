@@ -32,7 +32,7 @@ This specification has three layers:
 | Group | How it applies to the tool |
 | --- | --- |
 | The steps | `cli:release:plan`, `cli:release:build` and `cli:release:publish` run `plan`, `run` and `release` of `application/python/scripts/release_cli.py`; `cli:release:current` runs `current`. Each ends with one line of JSON. |
-| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`, a Windows target's `setup.exe` beside its archive; the build workflow writes `tests.json` after its test job passed. `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
+| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`, a Windows target's `setup.exe` beside its archive. (Until 2026-12-29 the build workflow also ran the repository's tests and wrote `tests.json`; a build runs none now, D-79-1: the push ran them.) `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
 | The release | The tag `crystal-lattice-cli-v<version>` starts "Release crystal-lattice-cli": the six archives and the two Windows installers are taken from the store, verified, given the GitHub Release, and published by `deploy/aws-cli-downloads/publish-assets.sh` with the two one-line installers and `latest.txt`. |
 | Current | `latest.txt` on the download domain. `publish` moves it unless `--no-current`; `cli:release:current -- --version <version>` moves it later and uploads nothing but the marker. |
 | A rehearsal | `--profile test` addresses the testing domain; `--draft` stops after the draft GitHub Release. |
@@ -62,7 +62,7 @@ what the workflows and the machines run, and is not in the procedure:
 `publish-from-store` (what the release workflow runs for a tag) and `site`
 (the website's document, from the released commit's records).
 
-**What `plan` checks.** The store (the six archives, the two Windows installers and the tests record),
+**What `plan` checks.** The store (the six archives and the two Windows installers),
 the tag on the origin (free, naming this commit, or another), the version on
 the download domain (published, current, a newer one current), and, for what
 is left to build, whether this machine has `uv` and the release key for

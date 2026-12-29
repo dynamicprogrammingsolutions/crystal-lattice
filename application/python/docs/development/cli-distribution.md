@@ -219,7 +219,7 @@ rehearsal, and the failures met — is [Releasing the tool](releases.md).
 | Subcommand | What it does |
 | --- | --- |
 | `build --target T [--sha S]` | Checks the commit's sources out into a scratch worktree, fetches the target's Python runtime with `uv`, builds the archive with the package builder, runs the target's scenarios with the runtime's own interpreter, and writes `record.json` beside the archive: digest, size, environment, time, and the scenarios. A failed or skipped scenario leaves no record, so the archive cannot count. |
-| `store put`, `store get`, `store status`, `store tests` | The build store: a private bucket, one per download profile, where each commit's archives and records are kept under its id until released or for thirty days. |
+| `store put`, `store get`, `store status` | The build store: a private bucket, one per download profile, where each commit's archives and records are kept under its id until released or for thirty days. |
 | `plan --preset P --sha S` | Where each target is built, and whether it is already stored. |
 | `run --preset P --sha S` | The driver: builds the preset's local targets here, its machine targets on their machines, starts the build workflow for its GitHub targets, and reports the store. |
 | `release --sha S` | For a commit that is complete in the store: tags it, or uses its tag, and starts the release workflow. |
@@ -246,7 +246,7 @@ targets, in every environment.
 Two workflows replace the one that built on a tag:
 
 - `build-crystal-lattice-cli.yml`: started by hand only — `npm run cli:release:build`
-  starts it for the commit — it tests the commit and builds the preset's GitHub targets that are not
+  starts it for the commit — it builds the preset's GitHub targets that are not
   stored yet, each on the runner the target table names (Linux AMD64/ARM64,
   macOS AMD64/ARM64, Windows AMD64/ARM64, each native); then it records that
   the commit's tests passed. It publishes nothing. Nothing builds on a push.

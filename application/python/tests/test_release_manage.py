@@ -481,7 +481,7 @@ def test_the_store_holds_the_forms_and_says_what_is_there(app: ManageHub) -> Non
         "built-macos-app.bin": put["stored"]["macos/app"]["built-macos-app.bin"]
     }
     assert report["forms"]["windows-arm64/app"]["state"] == "missing"
-    assert report["complete"] is False and report["tests"] is None
+    assert report["complete"] is False
 
     # The same files again change nothing; other files are refused.
     assert manage.store_put(app.commit, bucket=BUCKET)["stored"] == put["stored"]
@@ -497,34 +497,18 @@ def test_the_store_holds_the_forms_and_says_what_is_there(app: ManageHub) -> Non
     record.write_text(json.dumps(document))
 
 
-def test_recorded_tests_make_the_status_say_what_a_release_needs(
+def test_a_built_commit_is_complete_without_any_tests_record(
     app: ManageHub,
 ) -> None:
+    """The repository's tests are not a build's to run or record (the user,
+    2026-12-29): every form built and stored is a complete commit."""
+
     app.build_everything()
-    code, out, err = command(
-        app,
-        "store",
-        "tests",
-        "--sha",
-        app.commit,
-        "--result",
-        "passed",
-        "--url",
-        "https://example/run",
-    )
-    assert code == 0, err
-    assert last_json(out)["recorded"] is True
 
     report = manage.store_status(app.commit, bucket=BUCKET)
     assert report["complete"] is True
     assert report["version"] == "0.2.5"
-    assert report["tests"] == {
-        "schema": 1,
-        "commit": app.commit,
-        "result": "passed",
-        "url": "https://example/run",
-        "workflow": manage.BUILD_WORKFLOW,
-    }
+    assert "tests" not in report
 
     missing = manage.store_get(app.commit, app.repo / "fetched", bucket=BUCKET)
     assert missing == []
@@ -574,7 +558,7 @@ def test_the_plan_says_where_each_target_is_built_and_what_github_builds(
         "windows-amd64",
         "linux-amd64",
     ]
-    assert last_json(command(app, "plan", "--without-store")[1])["tests"] is None
+    assert "tests" not in last_json(command(app, "plan", "--without-store")[1])
 
 
 def test_run_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
@@ -689,7 +673,7 @@ def test_the_plan_says_whether_the_application_can_be_released(app: ManageHub) -
     report = last_json(out)["release"]
     assert report["ready"] is False and len(report["blocking"]) == 1
     assert "macos/app (missing)" in report["blocking"][0]
-    assert "the workflow's tests" in report["blocking"][0]
+    assert "tests" not in report["blocking"][0]
     # The machine of windows-arm64 is not named: said, and stopping nothing.
     machine = next(
         check
@@ -701,7 +685,6 @@ def test_the_plan_says_whether_the_application_can_be_released(app: ManageHub) -
     assert report["checks"][1]["detail"] == f"{TAG} is free"
 
     app.build_everything()
-    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
 
     code, out, err = command(app, "plan")
     report = last_json(out)["release"]
@@ -714,7 +697,6 @@ def test_release_tags_only_a_complete_commit(app: ManageHub) -> None:
         manage.release(argparse_namespace(app, "release"))
 
     app.build_everything()
-    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
 
     code, out, err = command(app, "release", "--dry-run")
     assert code == 0, err
@@ -775,7 +757,6 @@ def test_publish_takes_the_forms_from_the_store_and_makes_the_release(
         "MANAGE_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-manage"
     )
     app.build_everything()
-    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
     git(app.repo, "tag", TAG, app.commit)
     git(app.repo, "push", "-q", "origin", TAG)
 
@@ -860,7 +841,6 @@ def test_the_publisher_is_told_what_the_release_was_allowed(
     # The first real release reached the publisher without the allowance for
     # an unsigned release, and the publisher refused it.
     app.build_everything()
-    manage.put_tests(app.commit, {"result": "passed"}, bucket=BUCKET)
     git(app.repo, "tag", TAG, app.commit)
     git(app.repo, "push", "-q", "origin", TAG)
     for name, value in {
@@ -914,7 +894,9 @@ def test_the_workflows_build_on_demand_and_release_from_the_store() -> None:
     assert '- "crystal-lattice-manage-v*"' in release
     assert "environment: manage-release" in release
     assert 'scripts/release.py" build' in build and "--environment github" in build
-    assert "store put" in build and "store tests" in build
+    assert "store put" in build and "store tests" not in build
+    # The repository's tests are not run by a build: a push runs them.
+    assert "pytest" not in build and "name: Test" not in build
     assert "release.py publish-from-store" in release and "--allow-unsigned" in release
     assert "build.py" not in release and "tauri" not in release
     assert "aws-manage-downloads/smoke.sh" in release

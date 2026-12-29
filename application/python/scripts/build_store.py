@@ -7,7 +7,6 @@ archives and records, and the result of the workflow's test job:
 
     crystal-lattice-cli/<commit>/<target>/<archive>
     crystal-lattice-cli/<commit>/<target>/record.json
-    crystal-lattice-cli/<commit>/tests.json
 
 What is not released is removed by the bucket's lifecycle rule. Nothing in
 the store is public.
@@ -25,7 +24,6 @@ import os
 from pathlib import Path
 import subprocess
 import time
-import tempfile
 from typing import Any, Iterable, Sequence
 
 from release_base import (
@@ -38,7 +36,6 @@ from release_base import (
 )
 
 STORE_PREFIX = "crystal-lattice-cli"
-TESTS_NAME = "tests.json"
 BUCKET_VARIABLE = "CLI_BUILD_STORE_BUCKET"
 STACK_OF_PROFILE = "crystal-lattice-cli-downloads-{profile}"
 STACK_OUTPUT = "BuildStoreBucket"
@@ -342,57 +339,14 @@ def get(
     return missing
 
 
-def tests_of(bucket: str, commit: str) -> dict[str, Any] | None:
-    result = aws("s3", "cp", uri(bucket, commit, TESTS_NAME), "-", check=False)
-    if result.returncode != 0:
-        return None
-    try:
-        return json.loads(result.stdout)
-    except ValueError as error:
-        raise ReleaseError(
-            f"the stored test result of {commit[:12]} is not JSON"
-        ) from error
-
-
-def put_tests(
-    commit: str,
-    outcome: dict[str, Any],
-    *,
-    bucket: str,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """Record the outcome of the workflow's test job for ``commit``."""
-
-    document = {"schema": 1, "commit": commit, **outcome}
-    if dry_run:
-        print("would record the tests of " f"{commit[:12]} as {document.get('result')}")
-        return document
-    with tempfile.NamedTemporaryFile(
-        "w", suffix=".json", delete=False, encoding="utf-8"
-    ) as handle:
-        json.dump(document, handle)
-        path = handle.name
-    try:
-        aws(
-            "s3",
-            "cp",
-            path,
-            uri(bucket, commit, TESTS_NAME),
-            "--content-type",
-            "application/json",
-        )
-    finally:
-        os.unlink(path)
-    return document
-
-
 def status(
     commit: str, *, bucket: str, targets: Sequence[str] = tuple(TARGETS)
 ) -> dict[str, Any]:
     """What the store holds for ``commit``: each target's archive and
     digest (and its installer, for a Windows target), or that it is
-    missing; whether the workflow's tests are recorded; and whether the
-    commit is complete for a release."""
+    missing; and whether the commit is complete for a release. (The
+    repository's tests are not run by a build: a push runs them, and a
+    release is decided on what was pushed.)"""
 
     listing = aws(
         "s3api",
@@ -412,7 +366,6 @@ def status(
         "commit": commit,
         "bucket": bucket,
         "targets": {},
-        "tests": None,
         "complete": True,
     }
     for target in targets:
@@ -448,9 +401,6 @@ def status(
         }
         if state != "stored":
             report["complete"] = False
-    report["tests"] = tests_of(bucket, commit)
-    if report["tests"] is None or report["tests"].get("result") != "passed":
-        report["complete"] = False
     return report
 
 

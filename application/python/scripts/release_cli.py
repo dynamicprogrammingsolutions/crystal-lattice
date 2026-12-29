@@ -588,36 +588,13 @@ def store_status(args: argparse.Namespace) -> dict[str, Any]:
     )
 
 
-def store_tests(args: argparse.Namespace) -> dict[str, Any]:
-    import build_store
-
-    commit = commit_of(Path(args.repo).resolve(), args.sha)
-    bucket = build_store.resolve_bucket(args.bucket, args.profile)
-    return build_store.put_tests(
-        commit,
-        {
-            "result": args.result,
-            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "workflow": {
-                "run_id": os.environ.get("GITHUB_RUN_ID", ""),
-                "run_url": args.run_url or "",
-            },
-        },
-        bucket=bucket,
-        dry_run=args.dry_run,
-    )
-
-
 def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001
-    store = commands.add_parser(
-        "store", help="the build store: put, get, status, tests"
-    )
+    store = commands.add_parser("store", help="the build store: put, get, status")
     sub = store.add_subparsers(dest="store_command", required=True)
     for name, help_text in (
         ("put", "store what was built for a commit on this machine"),
         ("get", "fetch a commit's archives and records, verified"),
         ("status", "what the store holds for a commit"),
-        ("tests", "record the outcome of the workflow's test job"),
     ):
         command = sub.add_parser(name, help=help_text)
         command.add_argument(
@@ -641,9 +618,6 @@ def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
                 action="store_true",
                 help="replace an archive that is stored with another digest",
             )
-        if name == "tests":
-            command.add_argument("--result", default="passed")
-            command.add_argument("--run-url", default="")
         command.set_defaults(handler=globals()[f"store_{name}"])
 
 
@@ -811,17 +785,13 @@ def download_base_url(args: argparse.Namespace) -> str:
 
 
 def missing_of(report: dict[str, Any]) -> list[str]:
-    """What the store lacks for a release: the targets that are not stored,
-    and the workflow's tests when they are not recorded."""
+    """What the store lacks for a release: the targets that are not stored."""
 
-    missing = [
+    return [
         f"{name} ({state['state']})"
         for name, state in report["targets"].items()
         if state["state"] != "stored"
     ]
-    if report["tests"] is None:
-        missing.append("the workflow's tests")
-    return missing
 
 
 def current_version_at(base_url: str) -> str | None:
@@ -989,7 +959,6 @@ def plan_of(
         },
         "targets": planned,
         "matrix": {"include": matrix},
-        "tests": report["tests"] if report else None,
         "complete": report["complete"] if report else None,
         "missing": missing_of(report) if report else None,
     }
@@ -1619,7 +1588,6 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
                 for name, state in report["targets"].items()
                 if state["state"] != "stored"
             )
-            + ("" if report["tests"] is not None else "; the workflow's tests")
         )
     destination = release_dir(repo, commit)
     missing = build_store.get(commit, destination, bucket=bucket)
@@ -2265,7 +2233,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     plan_parser.add_argument(
         "--force",
         action="store_true",
-        help="list every GitHub target, stored or not (for a run that only tests)",
+        help="list every GitHub target, stored or not (for a run that tries the archives)",
     )
     plan_parser.set_defaults(handler=plan)
 

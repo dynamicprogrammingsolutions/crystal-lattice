@@ -128,9 +128,6 @@ class Hub(Store):
         for target in EVERY_TARGET:
             build_fake(self.repo, self.commit, target, target.encode())
         build_store.put(self.repo, self.commit, bucket=BUCKET)
-        build_store.put_tests(
-            self.commit, {"result": "passed", "workflow": {}}, bucket=BUCKET
-        )
 
     def preset(self, name: str, local: tuple[str, ...], rest: str = "github") -> None:
         """A preset: the targets of ``local`` here, every other target on
@@ -182,7 +179,6 @@ def test_the_plan_says_where_each_target_is_built_and_what_is_stored(
     assert plan["commit"] == hub.commit
     assert plan["version"] == "0.2.5"
     assert plan["preset"]["name"] == "default"
-    assert plan["tests"] is None
     assert plan["targets"]["darwin-amd64"] == {
         "where": "local",
         "via": "rosetta",
@@ -210,7 +206,8 @@ def test_the_plan_says_whether_the_commit_can_be_released(hub: Hub) -> None:
     report = last_json(out)["release"]
     assert report["ready"] is False and len(report["blocking"]) == 1
     assert "darwin-arm64 (missing)" in report["blocking"][0]
-    assert "the workflow's tests" in report["blocking"][0]
+    # The repository's tests are not a build's to run or record (2026-12-29).
+    assert "tests" not in report["blocking"][0]
     # What is left to build elsewhere is looked at; it stops no release.
     assert report["buildable_now"] is False
     machine = next(
@@ -244,7 +241,6 @@ def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> Non
     report = last_json(out)
     assert report["version"] == "0.2.5"
     assert report["store"]["complete"] is True
-    assert report["store"]["tests"]["result"] == "passed"
     assert sorted(report["built_here"]) == sorted(EVERY_TARGET)
 
 
@@ -384,7 +380,7 @@ def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
     assert code == 1
     assert "does not hold a complete build" in err
     assert "linux-amd64 (missing)" in err
-    assert "the workflow's tests" in err
+    assert "tests" not in err
     assert hub.gh_calls() == []
 
 

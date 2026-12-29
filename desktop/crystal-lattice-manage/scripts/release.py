@@ -72,7 +72,6 @@ STORE_PREFIX = "crystal-lattice-manage"
 BUILD_WORKFLOW = "build-crystal-lattice-manage.yml"
 RELEASE_WORKFLOW = "release-crystal-lattice-manage.yml"
 RECORD = "record.json"
-TESTS = "tests.json"
 BUCKET_VARIABLE = "MANAGE_BUILD_STORE_BUCKET"
 #: The download domain's variables, as a workflow has them (the bucket and the
 #: distribution are the domain's; the prefix and the address are the product's).
@@ -269,40 +268,10 @@ def listed_keys(bucket: str, commit: str) -> set[str]:
     return {item["Key"] for item in listed.get("Contents", [])}
 
 
-def stored_tests(bucket: str, commit: str) -> dict[str, Any] | None:
-    shown = build_store.aws(
-        "s3", "cp", f"s3://{bucket}/{key(commit, TESTS)}", "-", check=False
-    )
-    if shown.returncode != 0:
-        return None
-    try:
-        return json.loads(shown.stdout)
-    except ValueError as error:
-        raise ReleaseError(f"the stored tests of {commit[:12]} are not JSON") from error
-
-
-def put_tests(commit: str, outcome: dict[str, Any], *, bucket: str) -> dict[str, Any]:
-    """Record the outcome of the workflow's test job for the commit."""
-
-    document = {"schema": 1, "commit": commit, **outcome}
-    path = by_commit(commit) / TESTS
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    build_store.aws(
-        "s3",
-        "cp",
-        str(path),
-        f"s3://{bucket}/{key(commit, TESTS)}",
-        "--content-type",
-        "application/json",
-    )
-    return document
-
-
 def store_status(commit: str, *, bucket: str) -> dict[str, Any]:
     """What the store holds for the commit: each form's files and digests, or
-    that it is missing; the workflow's tests; and whether the commit is
-    complete for a release."""
+    that it is missing; and whether the commit is complete for a release.
+    (The repository's tests are not run by a build: a push runs them.)"""
 
     present = listed_keys(bucket, commit)
     report: dict[str, Any] = {
@@ -310,7 +279,6 @@ def store_status(commit: str, *, bucket: str) -> dict[str, Any]:
         "bucket": bucket,
         "prefix": STORE_PREFIX,
         "forms": {},
-        "tests": None,
         "complete": True,
         "version": None,
     }
@@ -339,9 +307,6 @@ def store_status(commit: str, *, bucket: str) -> dict[str, Any]:
             if state != "stored":
                 report["complete"] = False
             versions.add(str(record["version"]))
-    report["tests"] = stored_tests(bucket, commit)
-    if report["tests"] is None or report["tests"].get("result") != "passed":
-        report["complete"] = False
     if len(versions) == 1:
         report["version"] = versions.pop()
     return report
@@ -712,17 +677,13 @@ def chosen_targets(given: str | None) -> list[str] | None:
 
 
 def missing_of(report: dict[str, Any]) -> list[str]:
-    """What the store lacks for a release: the forms that are not stored,
-    and the workflow's tests when they are not recorded."""
+    """What the store lacks for a release: the forms that are not stored."""
 
-    missing = [
+    return [
         f"{name} ({state['state']})"
         for name, state in report["forms"].items()
         if state["state"] != "stored"
     ]
-    if report["tests"] is None:
-        missing.append("the workflow's tests")
-    return missing
 
 
 def looked_up_base_url(profile: str, environ: dict[str, str]) -> str | None:
@@ -868,7 +829,6 @@ def plan_of(
         },
         "targets": planned,
         "matrix": {"include": matrix},
-        "tests": report["tests"] if report else None,
         "complete": report["complete"] if report else None,
         "missing": missing_of(report) if report else None,
     }
@@ -1400,7 +1360,6 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
                 for name, state in report["forms"].items()
                 if state["state"] != "stored"
             )
-            + ("" if report["tests"] is not None else "; the workflow's tests")
         )
     destination = PACKAGE / "build" / "release" / "by-commit" / commit[:12] / "fetched"
     shutil.rmtree(destination, ignore_errors=True)
@@ -1788,13 +1747,6 @@ def add_store_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF
     status_.add_argument("--sha", default=None, help="the commit (default: HEAD)")
     common(status_)
     status_.set_defaults(function=store_status_command)
-    tests = sub.add_parser("tests", help="record the workflow's test job")
-    tests.add_argument("--sha", required=True)
-    tests.add_argument("--result", choices=("passed", "failed"), required=True)
-    tests.add_argument("--url", default=None, help="the run's address")
-    tests.add_argument("--dry-run", action="store_true")
-    common(tests)
-    tests.set_defaults(function=store_tests_command)
 
 
 def store_put_command(args: argparse.Namespace) -> dict[str, Any]:
@@ -1820,17 +1772,6 @@ def store_get_command(args: argparse.Namespace) -> dict[str, Any]:
 def store_status_command(args: argparse.Namespace) -> dict[str, Any]:
     repo = Path(args.repo).resolve()
     return store_status(resolve_commit(repo, args.sha), bucket=bucket_for(args))
-
-
-def store_tests_command(args: argparse.Namespace) -> dict[str, Any]:
-    repo = Path(args.repo).resolve()
-    commit = resolve_commit(repo, args.sha)
-    outcome = {"result": args.result, "url": args.url, "workflow": BUILD_WORKFLOW}
-    if args.dry_run:
-        print(f"would record the tests of {commit[:12]} as {args.result}")
-        return {"commit": commit, **outcome, "recorded": False}
-    document = put_tests(commit, outcome, bucket=bucket_for(args))
-    return {**document, "recorded": True}
 
 
 def add_build_parser(commands: argparse._SubParsersAction) -> None:  # noqa: SLF001

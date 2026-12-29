@@ -85,20 +85,20 @@ is missing. On a commit that was never built (abridged):
 ```json
 "release": {
   "ready": false,
-  "blocking": ["missing: linux-amd64 (missing), …, the workflow's tests"],
+  "blocking": ["missing: linux-amd64 (missing), …"],
   "buildable_now": false,
   "checks": [{"name": "the store holds every form of the commit", "ok": false, "blocking": true, "detail": "missing: …"}, …]
 }
 ```
 
 A machine that does not answer is said under `checks` and stops nothing; a
-tag that names another commit, an incomplete store or a missing tests record
-is under `blocking`.
+tag that names another commit or an incomplete store is under `blocking`.
 
 **2. `npm run cli:release:build`** — builds the targets the store lacks: the
 two Mac targets here, Windows ARM64 on its machine, and the three GitHub
-targets through `build-crystal-lattice-cli.yml`, which tests the commit,
-builds, and records that the tests passed. The result names what was built
+targets through `build-crystal-lattice-cli.yml`, which builds them (and
+runs no tests of the repository: the push ran them; what a build checks is
+each target's own scenarios). The result names what was built
 where (`built_here`, `built_in_containers`, `built_on_machines`,
 `workflow`, `store`). Add `-- --target windows-amd64 --target windows-arm64`
 to build only those targets, in every environment (`-- --targets

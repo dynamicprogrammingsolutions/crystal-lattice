@@ -533,7 +533,12 @@ def test_the_builds_reach_the_release_through_the_store_not_artifacts() -> None:
     # The build workflow stores each archive with its record; the release
     # workflow takes the commit's archives from the store.
     assert "release_cli.py store put" in build_workflow
-    assert "release_cli.py store tests" in build_workflow
+    # The repository's tests are not run by a build: a push runs them (the
+    # user, 2026-12-29); the build checks what it builds, each target's
+    # scenarios.
+    assert "store tests" not in build_workflow
+    assert "pytest" not in build_workflow and "name: Test" not in build_workflow
+    assert "needs: test" not in build_workflow
     assert "release_cli.py publish-from-store" in release_workflow
     assert "CLI_BUILD_STORE_BUCKET" in build_workflow
     assert "CLI_BUILD_STORE_BUCKET" in release_workflow
@@ -646,9 +651,7 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     assert "if: matrix.target == 'windows-arm64'" in build_workflow
     assert "openssl:$triplet" in build_workflow
     assert '"OPENSSL_STATIC=1"' in build_workflow
-    build_job = build_workflow[
-        build_workflow.index("  build:") : build_workflow.index("  record:")
-    ]
+    build_job = build_workflow[build_workflow.index("  build:") :]
     assert build_job.count("name: Enable Git long paths") == 1
     assert "if: runner.os == 'Windows'" in build_job
     assert "git config --global core.longpaths true" in build_job
@@ -663,7 +666,7 @@ def test_the_build_workflow_builds_the_preset_targets_on_their_runners() -> None
     assert build_job.index(
         "CRYSTAL_RELEASE_WORKTREES: ${{ runner.temp }}"
     ) > build_job.index("name: Build the archive and run its scenarios")
-    for job in (build_job, build_workflow[: build_workflow.index("  plan:")]):
+    for job in (build_job, plan_job):
         steps_at = job.index("    steps:")
         assert "runner." not in job[:steps_at]
     assert build_job.index("release_cli.py build") < build_job.index(
@@ -997,19 +1000,22 @@ def test_release_workflows_install_only_core_and_application() -> None:
         assert "plugins/tool-compat-shared" not in workflow
         assert "plugins/mcp-shared" not in workflow
         assert "plugins/web-fetch-shared" not in workflow
-        assert (
-            "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
-            "-q -m integration" in build_workflow
-        )
+
+    # The repository's tests run on a push (the public CI), not in a build
+    # or a release (the user, 2026-12-29): the three runs the build's test
+    # job once made are the public CI's.
+    assert (
+        "pytest application/python/tests/test_anthropic_auth_terminal_lifecycle.py "
+        "-q -m integration" in public_ci_workflow
+    )
+    for workflow in (release_workflow, build_workflow):
+        assert "pytest" not in workflow
 
     # Test setup installs no plugin package or SDK. Local auth integration
     # resolves the real plugin and its dependencies through the normal loader.
     assert "openai" not in release_workflow
     assert "openai" not in build_workflow
-    assert (
-        'python -m pip install -e "core/python[dev]" -e "application/python[dev]"\n'
-        in build_workflow
-    )
+    assert "core/python[dev]" not in build_workflow
     assert (
         "python -m pip install \\\n"
         '            -e "core/python[dev]" \\\n'

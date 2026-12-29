@@ -915,6 +915,23 @@ The first release through the new path is the tool's 0.2.5.
   suites 222; Manage scripts 40 and publisher offline 39; landing page 56;
   actionlint and the security check clean.
 
+- **2026-12-29, later — the tests out of the build (RBC-132, D-79-1).** The
+  user saw where the time went: the build workflows ran the repository's
+  tests (CLI 2.6 min, Manage 3.4 min — the same three pytest commands the
+  public CI runs on a push to `main`) and recorded the outcome in the store
+  (`tests.json`), which `plan`, `release` and `publish` required. Removed:
+  the `Test` and `Record the tests` jobs of both build workflows, `store
+  tests` and the tests record from `build_store.py`, `release_cli.py` and
+  Manage's `release.py`, "the workflow's tests" from every complaint; REL-008
+  and REL-015, the product requirements and the docs say a build checks what
+  it builds. Kept: each target's scenarios (the archive installs and
+  starts), each form's verification and package check — they check the
+  thing built, which no other step does. The Windows machine's account name
+  was read from this session's first message through the Crystal Lattice CLI
+  (`snapshots` → `messages --snapshot`, 1,054 messages of 2026-12-26) and
+  written to `~/.config/crystal-lattice/windows-build.env`; `plan` says the
+  machine answers.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
@@ -1036,6 +1053,14 @@ The first release through the new path is the tool's 0.2.5.
   (`cli-release.env`, `manage-release.env`, `desktop-release.env`), with
   the shared concerns (`apple-release.env`, `windows-build.env`) included
   by a line; all under `~/.config/crystal-lattice/`. *User, 2026-12-29.*
+
+- **D-79-1 — A build runs no tests of the repository.** "Building shouldn't
+  be mixed up with running tests. When we decided to build, we already made
+  sure that the version we are building works. If it's part of a pipeline,
+  then tests are included already." The build workflows' test job and the
+  store's tests record are removed (the public CI runs the same tests on the
+  push); a build checks what it builds. REL-008 and REL-015 follow. *User,
+  2026-12-29.*
 
 ## Execution plan
 
@@ -1169,6 +1194,13 @@ follows the release workflow, which no longer builds).
   tooling**, from the store's records of the released commit, as the
   Manage and desktop documents are by theirs; it carries the build number.
   Manage's `site` command writes the Manage document only.
+- [x] **RBC-132 — A build runs no tests of the repository.** The build
+  workflows have no test job and write no tests record; the store's
+  "complete" means every form is stored with its record; `plan` and
+  `publish` no longer name "the workflow's tests". The tests run on the push
+  to `main` (the public CI runs the same three commands the build's test job
+  ran); what a build checks is what it builds — each target's scenarios, each
+  form's verification and package check. *User, 2026-12-29 (D-79-1).*
 - [x] 1. The command (2026-12-25): the target table (pins, scenarios,
       runners), `build`, the scratch worktree of a commit, the record; unit
       tests with fakes.

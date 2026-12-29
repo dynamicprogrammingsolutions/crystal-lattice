@@ -175,9 +175,9 @@ this machine could build what is missing (npm, Docker running, the machine
 answering). A machine that does not answer is said and stops nothing.
 
 **`build`** makes the forms the store lacks where the preset says, and
-starts the build workflow for GitHub's two targets; the workflow tests the
-commit (the application's own tests and the tests of the release mechanism),
-builds, and records that the tests passed. Add `-- --targets windows-amd64`
+starts the build workflow for GitHub's two targets; the workflow builds them
+(no tests of the repository: the push ran them; what a build checks is each
+form's own verification and package check). Add `-- --targets windows-amd64`
 for a subset, `-- --cli-version <version>` to bundle another released tool.
 
 A form counts when `build.py verify` passed and the package check of its
