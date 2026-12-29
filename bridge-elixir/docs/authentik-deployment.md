@@ -311,7 +311,8 @@ project or override must retain their original Compose arguments.
 The `social.yml` overlay mounts the source blueprint in the server and worker.
 Keep using the overlay and these protected settings for subsequent identity
 updates. Never print the rendered Compose configuration or enable shell
-tracing with credentials loaded. `deploy:authentik` only updates the two base
+tracing with credentials loaded. With `BRIDGE_AUTHENTIK_PROFILE=base`,
+`deploy:authentik` only updates the two base
 sign-in blueprints.
 
 Look for `CRYSTAL_SOCIAL_SOURCES_READY`. The selector adds Apple and Google

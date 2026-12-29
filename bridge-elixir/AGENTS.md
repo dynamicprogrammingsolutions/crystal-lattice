@@ -109,8 +109,16 @@ bridge-connectivity specification for the maintained cross-package contract.
 
 - `deploy/remote-docker/`
   - Reusable single-node remote Docker deployment.
-  - Takes host-specific access, public URL, and the stable signing secret from
-    environment variables supplied by a gitignored local wrapper.
+  - Root `npm run deploy:bridge`, `deploy:authentik` and `deploy:portal` load
+    `${XDG_CONFIG_HOME:-$HOME/.config}/crystal-lattice/bridge-deploy.env`.
+    `deploy:authentik` applies the explicit `base` or `portal` identity profile.
+    `deploy:portal` updates the prepared portal image. Use `-- --sha COMMIT`
+    for the reviewed revision and `-- --check` to inspect settings locally.
+  - See `docs/remote-docker-deployment.md` for setup and command scope.
+    Operators with the private repository should also read `internal/OPERATIONS.md`
+    from their main checkout. Public tools do not require that repository.
+  - Keep deployment targets out of `.crystal` and never infer host values from
+    another worktree. Root `deploy:cloud` similarly uses user `cloud-deploy.env`.
   - Preserves an explicit Compose project identity and validates both origin
     and public HTTP v1 capability endpoints.
 
