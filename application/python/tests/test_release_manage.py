@@ -283,7 +283,6 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
     import yaml
 
     base = "https://download.example/crystal-lattice-manage"
-    tool_base = "https://download.example/crystal-lattice-cli"
     index = {
         "version": "0.2.5",
         "tag": "crystal-lattice-manage-v0.2.5",
@@ -301,107 +300,36 @@ def test_the_site_metadata_comes_from_what_the_domain_serves(
             }
         ],
     }
-    # The tool's installers are the tool's release's own from 0.2.8: they
-    # come from the store's records, and no index of them is asked of the
-    # domain (a document of the tool's own is all `fetch_json` answers).
+    # The tool's document is the tool's own to write (release_cli.py site):
+    # nothing of it is asked here, neither the domain's marker nor the store.
     documents = {f"{base}/latest.json": index}
     monkeypatch.setattr(manage, "fetch_json", lambda url: documents[url])
-    monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
     monkeypatch.setattr(manage, "base_url", lambda profile, environ: base)
-    monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
+    asked = []
     monkeypatch.setattr(
         manage.driver,
         "store_report",
-        lambda commit, bucket: {
-            "targets": {
-                target: {
-                    "archive": {
-                        "name": f"runtime-{target}.tar.gz",
-                        "sha256": "c" * 64,
-                        "bytes": 1,
-                    },
-                    **(
-                        {
-                            "installer": {
-                                "name": f"crystal-lattice-cli-v0.2.5-windows-{system}-setup.exe",
-                                "sha256": "b" * 64,
-                                "bytes": 8_000_000,
-                            }
-                        }
-                        if (
-                            system := {
-                                "windows-amd64": "x64",
-                                "windows-arm64": "arm64",
-                            }.get(target)
-                        )
-                        else {}
-                    ),
-                }
-                for target in manage.ARCHIVE_TARGETS
-            }
-        },
+        lambda commit, bucket: asked.append(commit) or {"targets": {}},
     )
-    monkeypatch.setenv("CLI_DOWNLOADS_BASE_URL", tool_base)
     output = app.repo / "site"
     code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
     assert code == 0, err
     result = json.loads(out.strip().splitlines()[-1])
     written = result["written"]
-    assert written["manage"] == {
-        "path": str(output / "manage.yaml"),
-        "version": "0.2.5",
-        "files": 1,
+    assert written == {
+        "manage": {
+            "path": str(output / "manage.yaml"),
+            "version": "0.2.5",
+            "files": 1,
+        }
     }
-    assert written["cli"]["files"] == 8
-    cli_document = yaml.safe_load((output / "cli.yaml").read_text())
-    installers = [file for file in cli_document["files"] if file["form"] == "installer"]
-    assert [(file["target"], file["name"]) for file in installers] == [
-        (
-            "windows-amd64",
-            "crystal-lattice-cli-v0.2.5-windows-x64-setup.exe",
-        ),
-        (
-            "windows-arm64",
-            "crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe",
-        ),
-    ]
-    assert all(file["url"] == f"{tool_base}/{file['name']}" for file in installers)
+    assert sorted(path.name for path in output.iterdir()) == ["manage.yaml"]
+    assert asked == []
     manage_document = yaml.safe_load((output / "manage.yaml").read_text())
     assert manage_document["product"] == "Crystal Lattice Manage"
     assert manage_document["cliVersion"] == "0.2.5"
     assert manage_document["unsigned"] == ["windows-x64: not signed"]
     assert manage_document["files"][0]["kind"] == "package"
-    tool_document = yaml.safe_load((output / "cli.yaml").read_text())
-    assert tool_document["tag"] == "crystal-lattice-cli-v0.2.5"
-    assert [file["form"] for file in tool_document["files"]] == ["archive"] * 6 + [
-        "installer"
-    ] * 2
-    assert tool_document["files"][6]["url"].startswith(tool_base)
-
-    # A commit built before the installers were the tool's own (0.2.7's
-    # records name none): the document lists the archives alone.
-    monkeypatch.setattr(
-        manage.driver,
-        "store_report",
-        lambda commit, bucket: {
-            "targets": {
-                target: {
-                    "archive": {
-                        "name": f"runtime-{target}.tar.gz",
-                        "sha256": "c" * 64,
-                        "bytes": 1,
-                    }
-                }
-                for target in manage.ARCHIVE_TARGETS
-            }
-        },
-    )
-    code, out, err = command(app, "site", "--profile", "prod", "--output", str(output))
-    assert code == 0, err
-    result = json.loads(out.strip().splitlines()[-1])
-    assert result["written"]["cli"]["files"] == 6
-    tool_document = yaml.safe_load((output / "cli.yaml").read_text())
-    assert [file["form"] for file in tool_document["files"]] == ["archive"] * 6
 
 
 def test_builds_of_one_commit_starting_together_find_the_checkout_whole(
@@ -659,8 +587,21 @@ def test_run_refuses_to_let_github_build_a_commit_that_is_not_on_the_origin(
     assert "push the commit before building" in err
 
 
+@pytest.fixture
+def release_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Apple key is named, as a release build here requires (RBC-130);
+    the hub builds through a stand-in."""
+
+    for name in (
+        "CRYSTAL_APPLE_KEY_ID",
+        "CRYSTAL_APPLE_ISSUER_ID",
+        "CRYSTAL_APPLE_KEY_PATH",
+    ):
+        monkeypatch.setenv(name, "stand-in")
+
+
 def test_the_environments_build_together_unless_asked_for_one_at_a_time(
-    app: ManageHub, monkeypatch: pytest.MonkeyPatch
+    app: ManageHub, monkeypatch: pytest.MonkeyPatch, release_key: None
 ) -> None:
     """The Mac bundle is built here while the Windows machine builds and
     GitHub runs (the preset's ``parallel``); the local targets alone stay
@@ -707,6 +648,7 @@ def test_the_environments_build_together_unless_asked_for_one_at_a_time(
 
 def test_run_builds_here_and_on_the_preset_s_places_then_lets_github_build(
     app: ManageHub,
+    release_key: None,
 ) -> None:
     code, out, err = command(
         app,
@@ -1050,29 +992,14 @@ def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
     import yaml
 
     app.build_everything()
-    monkeypatch.setenv(
-        "CLI_DOWNLOADS_BASE_URL", "https://download.example/crystal-lattice-cli"
-    )
     monkeypatch.setattr(
         manage,
         "base_url",
         lambda profile, environ: "https://download.example/crystal-lattice-manage",
     )
-    # The domain is not asked: the tool's document comes from the store's
-    # records and two answers given here.
-    monkeypatch.setattr(manage, "fetch_text", lambda url: "crystal-lattice-cli-v0.2.5")
-    monkeypatch.setattr(manage.driver, "commit_of_tag", lambda repo, tag: app.commit)
+    # The domain is not asked: the document comes from what was built.
     monkeypatch.setattr(
-        manage.driver,
-        "store_report",
-        lambda commit, bucket: {
-            "targets": {
-                target: {
-                    "archive": {"name": f"a-{target}", "sha256": "0" * 64, "bytes": 1}
-                }
-                for target in manage.ARCHIVE_TARGETS
-            }
-        },
+        manage, "fetch_json", lambda url: pytest.fail(f"the domain was asked: {url}")
     )
     output = app.repo / "site"
 

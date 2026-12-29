@@ -109,6 +109,14 @@ An exported setting overrides the local `.env`, for example:
 MACOS_BUILD_NUMBER=5 npm run desktop:macos:build
 ```
 
+**The release environment.** `npm run desktop:macos:release:candidate:start`
+runs through `scripts/with_release_env.py desktop`: it reads
+`~/.config/crystal-lattice/desktop-release.env` (overriding nothing the
+process has), requires the candidate's build number (`MACOS_BUILD_NUMBER`,
+named in that file or exported for the command — a missing one is complained
+about before anything is started), and hands it to the command. The format
+is `scripts/release_environment.py`.
+
 The lane checks credentials before verification/build work. It preserves the
 preceding `build/macos-release/` directory in a unique directory under
 `build/macos-release-history/` before starting the archive. This includes old

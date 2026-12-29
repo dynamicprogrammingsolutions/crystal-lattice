@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 import threading
 import time
@@ -230,14 +231,66 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
 PROBE_SECONDS = 20
 
 
-def version_key(version: str) -> tuple[int, ...]:
-    """The numbers of a version, for saying which of two is the newer."""
+#: A version of the tool: ``X.Y.Z`` or ``X.Y.Z+N``, the latter the ``N``-th
+#: build of the version (a minor adjustment made without a new version; the
+#: first build carries no number). The separator is Python's for a local
+#: version and semver's for build metadata; it is one constant, to be turned
+#: to ``-`` (a post-release in Python's versioning) should ``+`` trouble a
+#: URL anywhere.
+BUILD_SEPARATOR = "+"
+VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?$")
 
-    parts = []
-    for piece in version.split("."):
-        digits = "".join(character for character in piece if character.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts)
+
+def parse_version(version: str) -> tuple[int, int, int, int]:
+    """The numbers of a version and its build (1 for a version without one);
+    a ``ReleaseError`` for a string that is not a version."""
+
+    shown = (
+        VERSION_RE.match(version)
+        if BUILD_SEPARATOR == "+"
+        else re.match(r"^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$", version)
+    )
+    if shown is None:
+        raise ReleaseError(
+            f"{version!r} is not a version (X.Y.Z or X.Y.Z{BUILD_SEPARATOR}N)"
+        )
+    major, minor, patch, build = shown.groups()
+    return int(major), int(minor), int(patch), int(build or 1)
+
+
+def version_text(numbers: tuple[int, int, int, int]) -> str:
+    """The version as it is written: without its build when that is the
+    first."""
+
+    major, minor, patch, build = numbers
+    shown = f"{major}.{minor}.{patch}"
+    return shown if build <= 1 else f"{shown}{BUILD_SEPARATOR}{build}"
+
+
+def base_version(version: str) -> str:
+    """The version without its build."""
+
+    return version_text(parse_version(version)[:3] + (1,))
+
+
+def build_number(version: str) -> int:
+    """The build of a version: 1 for one written without a build."""
+
+    return parse_version(version)[3]
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """The numbers of a version, for saying which of two is the newer: a
+    later build of a version is newer than an earlier one."""
+
+    try:
+        return parse_version(version)
+    except ReleaseError:
+        parts = []
+        for piece in version.split("."):
+            digits = "".join(character for character in piece if character.isdigit())
+            parts.append(int(digits) if digits else 0)
+        return tuple(parts)
 
 
 def http_status(url: str) -> int | None:

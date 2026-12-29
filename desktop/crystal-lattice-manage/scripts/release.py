@@ -51,7 +51,9 @@ for folder in (TOOLING, ROOT_SCRIPTS):
 
 import build_store  # noqa: E402  # after the tool's scripts
 import release_cli as driver  # noqa: E402
+import release_environment as environment  # noqa: E402
 import release_presets  # noqa: E402
+from release_environment import ReleaseEnvironmentError  # noqa: E402
 from release_base import (  # noqa: E402
     ReleaseError,
     commit_on_origin as commit_is_on_origin,
@@ -1559,8 +1561,9 @@ def current(args: argparse.Namespace) -> dict[str, Any]:
 # The website's release metadata
 # ---------------------------------------------------------------------------
 
-#: The website reads `src/content/releases/<product>.yaml`; the release writes
-#: them, so that no page carries a second copy of an address or a digest.
+#: The website reads `src/content/releases/manage.yaml` from the download
+#: domain when it is built; the release writes it here, so that no page
+#: carries a second copy of an address or a digest.
 SITE_RELEASES = Path("landing_page/src/content/releases")
 SUFFIX_OF_KIND = {
     "disk-image": ".dmg",
@@ -1568,14 +1571,6 @@ SUFFIX_OF_KIND = {
     "package": ".deb",
     "appimage": ".AppImage",
 }
-ARCHIVE_TARGETS = (
-    "darwin-arm64",
-    "darwin-amd64",
-    "linux-amd64",
-    "linux-arm64",
-    "windows-amd64",
-    "windows-arm64",
-)
 
 
 def fetch_json(url: str) -> Any:
@@ -1733,85 +1728,33 @@ def application_document_from_records(commit: str, url: str) -> dict[str, Any]:
     }
 
 
-def tool_document(version: str, url: str, records: dict[str, Any]) -> dict[str, Any]:
-    """The website's document for the tool: the current version's archives
-    and its Windows installers, their digests from the store's records of
-    the released commit. (The installers were published by the application's
-    release until 0.2.8, under a separate index; the tool's own release
-    carries them from 0.2.8.)"""
-
-    files = []
-    # The archives first, as the document always listed them; then the
-    # installers, from the records that name them.
-    for form in ("archive", "installer"):
-        for target in ARCHIVE_TARGETS:
-            item = records["targets"][target].get(form)
-            if item is None:
-                continue
-            files.append(
-                {
-                    "target": target,
-                    "form": form,
-                    "kind": form,
-                    "name": item["name"],
-                    "url": f"{url}/{item['name']}",
-                    "bytes": item.get("bytes") or 0,
-                    "sha256": item["sha256"],
-                }
-            )
-    return {
-        "product": "Crystal Lattice CLI",
-        "version": version,
-        "tag": f"crystal-lattice-cli-v{version}",
-        "unsigned": [],
-        "files": files,
-    }
-
-
 def site(args: argparse.Namespace) -> dict[str, Any]:
-    """Write the website's two release documents."""
+    """Write the website's release document for the application. (The
+    tool's document is written by the tool's own release,
+    ``release_cli.py site``.)"""
 
-    environ = dict(os.environ)
     repo = Path(args.repo).resolve()
-    manage_url = base_url(args.profile, environ).rstrip("/")
+    manage_url = base_url(args.profile, dict(os.environ)).rstrip("/")
     if args.from_records:
         commit = resolve_commit(repo, args.from_records)
         application = application_document_from_records(commit, manage_url)
     else:
         application = application_document(fetch_json(f"{manage_url}/latest.json"))
-    tool_url = environ.get("CLI_DOWNLOADS_BASE_URL") or stack_output(
-        args.profile, "DownloadsBaseUrl"
-    )
-    if not tool_url:
-        raise ReleaseError("the tool's download address is not known")
-    tool_url = tool_url.rstrip("/")
-    version = (
-        fetch_text(f"{tool_url}/latest.txt")
-        .strip()
-        .removeprefix("crystal-lattice-cli-v")
-    )
-    tag_commit = driver.commit_of_tag(repo, f"crystal-lattice-cli-v{version}")
-    if tag_commit is None:
-        raise ReleaseError(f"{repo} has no tag crystal-lattice-cli-v{version}")
-    # Both products are stored in the profile's one bucket, under their own
-    # prefixes.
-    records = driver.store_report(tag_commit, bucket_for(args))
-    documents = {
-        "manage": application,
-        "cli": tool_document(version, tool_url, records),
+    path = args.output / "manage.yaml"
+    if not args.dry_run:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(release_yaml(application), encoding="utf-8")
+    return {
+        "profile": args.profile,
+        "dry_run": args.dry_run,
+        "written": {
+            "manage": {
+                "path": str(path),
+                "version": application["version"],
+                "files": len(application["files"]),
+            }
+        },
     }
-    written = {}
-    for product, document in documents.items():
-        path = args.output / f"{product}.yaml"
-        if not args.dry_run:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(release_yaml(document), encoding="utf-8")
-        written[product] = {
-            "path": str(path),
-            "version": document["version"],
-            "files": len(document["files"]),
-        }
-    return {"profile": args.profile, "dry_run": args.dry_run, "written": written}
 
 
 # ---------------------------------------------------------------------------
@@ -2009,7 +1952,7 @@ def add_release_parsers(commands: argparse._SubParsersAction) -> None:  # noqa: 
     publish_parser.set_defaults(function=publish)
 
     site_parser = commands.add_parser(
-        "site", help="write the website's release metadata"
+        "site", help="write the website's release document for the application"
     )
     site_parser.add_argument(
         "--output",
@@ -2052,12 +1995,43 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def need_environment(command: str, args: argparse.Namespace) -> None:
+    """The application's release environment is loaded (nothing the process
+    has is overridden), and what ``run`` needs is required here, before
+    anything is done: the Apple key for a form built and signed on this Mac,
+    the machine's address for a target built on it (RBC-130)."""
+
+    environment.load("manage")
+    if command != "run" or args.dry_run:
+        # A dry run says what would happen without them.
+        return
+    placement = load_preset(Path(args.repo).resolve(), args.preset).targets
+    for name in chosen_targets(args.targets) or list(TARGETS):
+        where = placement[name].where
+        system = SYSTEM_OF[name]
+        if where == "local" and system == "macos":
+            environment.require(
+                "manage", environment.APPLE, f"{name} is signed on this Mac"
+            )
+        if (
+            where == "machine"
+            and system == "windows"
+            and machine_for(args, system) is None
+        ):
+            environment.require(
+                "manage",
+                environment.WINDOWS_MACHINE,
+                f"{name} is built on your machine over SSH (or give --machine)",
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = make_parser()
     args = parser.parse_args(argv)
     try:
+        need_environment(str(args.command), args)
         result = args.function(args)
-    except ReleaseError as error:
+    except (ReleaseError, ReleaseEnvironmentError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except subprocess.CalledProcessError as error:

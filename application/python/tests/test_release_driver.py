@@ -248,6 +248,19 @@ def test_the_status_names_what_is_stored_and_what_is_built_here(hub: Hub) -> Non
     assert sorted(report["built_here"]) == sorted(EVERY_TARGET)
 
 
+@pytest.fixture
+def release_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Apple key is named, as a release build here requires (RBC-130);
+    the tests that use it build through a stand-in."""
+
+    for name in (
+        "CRYSTAL_APPLE_KEY_ID",
+        "CRYSTAL_APPLE_ISSUER_ID",
+        "CRYSTAL_APPLE_KEY_PATH",
+    ):
+        monkeypatch.setenv(name, "stand-in")
+
+
 def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
     hub: Hub,
 ) -> None:
@@ -309,7 +322,7 @@ def test_a_dry_run_prints_what_the_driver_would_do_and_does_nothing(
 
 
 def test_the_driver_builds_here_dispatches_the_rest_and_reports_the_store(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, release_key: None
 ) -> None:
     built: list[str] = []
 
@@ -973,6 +986,92 @@ def test_the_driver_refuses_to_let_github_build_a_commit_that_is_not_on_the_orig
         hub, "run", "--dry-run", "--bucket", BUCKET, "--targets", "linux-amd64"
     )
     assert code == 0 and "build-crystal-lattice-cli.yml" in out
+
+
+def test_a_target_filter_names_what_every_environment_builds(hub: Hub) -> None:
+    """``--target`` (repeatable) selects targets; every environment builds
+    only those (RBC-129). ``--targets`` stays as the comma-separated form."""
+
+    code, out, err = command(
+        hub,
+        "plan",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "windows-amd64",
+        "--target",
+        "windows-arm64",
+    )
+    assert code == 0, err
+    assert sorted(last_json(out)["targets"]) == ["windows-amd64", "windows-arm64"]
+    # The matrix names the GitHub target of the selection only.
+    assert [item["target"] for item in last_json(out)["matrix"]["include"]] == [
+        "windows-amd64"
+    ]
+
+    code, out, err = command(
+        hub,
+        "plan",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "linux-amd64",
+        "--targets",
+        "linux-arm64",
+    )
+    assert code == 0, err
+    assert sorted(last_json(out)["targets"]) == ["linux-amd64", "linux-arm64"]
+
+    # A run plans the same selection: the local lane, the container and the
+    # machine each get what is theirs among the selected targets.
+    code, out, err = command(
+        hub,
+        "run",
+        "--dry-run",
+        "--bucket",
+        BUCKET,
+        "--target",
+        "darwin-arm64",
+        "--target",
+        "linux-amd64",
+    )
+    assert code == 0, err
+    planned = last_json(out)["planned"]["targets"]
+    assert sorted(planned) == ["darwin-arm64", "linux-amd64"]
+    assert "windows" not in json.dumps(last_json(out)["machines"])
+    # GitHub's lane gets the selection's GitHub target alone.
+    workflow = json.dumps(last_json(out)["workflow"])
+    assert "linux-amd64" in workflow and "windows" not in workflow
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET, "--target", "windows-x64")
+    assert code == 1
+    assert "unknown target(s) in --target: windows-x64" in err
+
+
+def test_a_run_without_what_it_needs_complains_before_building(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, release_key: None
+) -> None:
+    """A release build needs the Apple key for a form signed here and the
+    machine's address for a target built on it; a run without them stops
+    before anything is built, naming what is missing and where it goes
+    (RBC-130). The key is named here; the machine is not."""
+
+    built: list[str] = []
+    monkeypatch.setattr(release_cli, "build", lambda args: built.append(args.target))
+    monkeypatch.setattr(
+        release_cli, "build_on_machine", lambda *a, **k: pytest.fail("built")
+    )
+
+    code, out, err = command(hub, "run", "--bucket", BUCKET)
+
+    assert code == 1
+    assert (
+        "CRYSTAL_LATTICE_WINDOWS_BUILD_HOST, CRYSTAL_LATTICE_WINDOWS_BUILD_USER are not set"
+        in err
+    )
+    assert "windows-arm64 is built on your machine over SSH (or give --machine)" in err
+    assert "cli-release.env" in err
+    assert built == []
 
 
 def test_publishing_without_making_current_and_making_current_later(

@@ -203,6 +203,15 @@
       }
     },
     {
+      "label": "Release: CLI: Bump Build Number",
+      "type": "npm",
+      "script": "cli:release:build-number",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
       "label": "Release: CLI: Plan",
       "type": "npm",
       "script": "cli:release:plan",

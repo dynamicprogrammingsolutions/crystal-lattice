@@ -69,8 +69,9 @@ The public URL layout is:
 ```
 
 `website-release.yaml` is the website's document of the tool's current
-release, written by the release workflows from what the domains serve and
-fetched by the website's build (`landing_page/scripts/fetch-releases.mjs`),
+release, written by the tool's release (`release_cli.py site`) from the
+released commit's records and published by its workflow, and fetched by
+the website's build (`landing_page/scripts/fetch-releases.mjs`),
 so that no release commits to the repository. Unlike a released file it is
 overwritten by every release, and cached for a minute.
 `publish-website-release.sh` publishes it and says whether it changed.

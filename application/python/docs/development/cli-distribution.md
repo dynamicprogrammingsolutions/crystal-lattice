@@ -238,7 +238,10 @@ targets on the machine the release is driven from, the Intel one under
 Rosetta, Windows ARM64 on its machine over SSH, and the other three on
 GitHub's runners. A build machine is named as for the management application's
 build (`--machine user@host`, or `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and
-`_USER`); its address never enters the repository.
+`_USER`, which `~/.config/crystal-lattice/cli-release.env` includes from
+`windows-build.env`; `scripts/release_environment.py`); its address never
+enters the repository. `--target NAME` (repeatable) builds only those
+targets, in every environment.
 
 Two workflows replace the one that built on a tag:
 

@@ -15,7 +15,7 @@ Run every command from the repository root.
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer, a commit that is not on the origin when GitHub is to build part of it. | Nothing: it is safe to run at any time.                                                      |
 | `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for) — one after another, or together when the preset says `parallel` (GitHub first and last). Each form is checked on the system it was built for and stored with its record.                                                                                                                  | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
-| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release documents are published to the download domain. Nothing is built.                                                                                                                              | A failed run can be repeated: a file already published with the same bytes is left as it is. |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release documents are published to the download domain. Nothing is built.                                                                                                                                  | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
 `current` is a switch of its own: a release normally makes its version the
 current one; it can leave the current version alone, and a published
@@ -46,6 +46,27 @@ can read the result and a person can see it. `cli:release:verify` and
 product. Each product declares its version in one place and bumps it with
 one script: `cli:release:version` for the tool, `manage:release:version` for
 the application.
+
+The tool's version carries a build number: `0.2.7` is the first build of
+the version, `0.2.7+2` its second — made when something small changed that
+does not deserve a new version (`npm run cli:release:build-number`; the
+version bump starts the builds again). The tag, the file names, `latest.txt`
+and the program's `--version` carry it.
+
+**The release environment.** Nothing of the machine a release runs on is in
+the repository, and nothing has to be exported by hand: each program's
+commands read `~/.config/crystal-lattice/<program>-release.env` at start
+(`cli-release.env`, `manage-release.env`, `desktop-release.env`), which
+include the shared concerns (`apple-release.env`, the signing key;
+`windows-build.env`, the Windows build machine) and set the AWS region. A
+command that misses a value it needs stops before doing anything and names
+it and the file; what the process already has wins. The format and the
+rule are `scripts/release_environment.py`; the desktop's npm scripts run
+through `scripts/with_release_env.py`.
+
+**Building some targets.** `npm run cli:release:build -- --target <name>`
+(repeatable) builds only those targets, in every environment; what the
+store holds for the others stays, and a publication still needs them all.
 
 ## What starts what
 
@@ -104,20 +125,21 @@ runs for a tag).
 
 Open **Tasks: Run Task** and filter for `Release:`.
 
-| Task                                  | Command                          |
-| ------------------------------------- | -------------------------------- |
-| `Release: CLI: Bump Patch Version`    | `npm run cli:release:version`    |
-| `Release: CLI: Plan`                  | `npm run cli:release:plan`       |
-| `Release: CLI: Build`                 | `npm run cli:release:build`      |
-| `Release: CLI: Publish`               | `npm run cli:release:publish`    |
-| `Release: CLI: Make Current`          | `npm run cli:release:current`    |
-| `Release: CLI: Smoke Test`            | `npm run cli:release:verify`     |
-| `Release: Manage: Bump Patch Version` | `npm run manage:release:version` |
-| `Release: Manage: Plan`               | `npm run manage:release:plan`    |
-| `Release: Manage: Build`              | `npm run manage:release:build`   |
-| `Release: Manage: Publish`            | `npm run manage:release:publish` |
-| `Release: Manage: Make Current`       | `npm run manage:release:current` |
-| `Release: Manage: Smoke Test`         | `npm run manage:release:verify`  |
+| Task                                  | Command                            |
+| ------------------------------------- | ---------------------------------- |
+| `Release: CLI: Bump Patch Version`    | `npm run cli:release:version`      |
+| `Release: CLI: Bump Build Number`     | `npm run cli:release:build-number` |
+| `Release: CLI: Plan`                  | `npm run cli:release:plan`         |
+| `Release: CLI: Build`                 | `npm run cli:release:build`        |
+| `Release: CLI: Publish`               | `npm run cli:release:publish`      |
+| `Release: CLI: Make Current`          | `npm run cli:release:current`      |
+| `Release: CLI: Smoke Test`            | `npm run cli:release:verify`       |
+| `Release: Manage: Bump Patch Version` | `npm run manage:release:version`   |
+| `Release: Manage: Plan`               | `npm run manage:release:plan`      |
+| `Release: Manage: Build`              | `npm run manage:release:build`     |
+| `Release: Manage: Publish`            | `npm run manage:release:publish`   |
+| `Release: Manage: Make Current`       | `npm run manage:release:current`   |
+| `Release: Manage: Smoke Test`         | `npm run manage:release:verify`    |
 
 ## Desktop for macOS today
 

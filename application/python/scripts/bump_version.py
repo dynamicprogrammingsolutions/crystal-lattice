@@ -5,6 +5,12 @@ Updates the authoritative version in ``application/python/pyproject.toml`` and
 syncs the previous version string in the documentation files that reference it
 (the root README status line, the application README install/archive examples,
 the installation guides, and the deploy runbook examples).
+
+The version is ``X.Y.Z`` or ``X.Y.Z+N``: the ``N``-th build of the version,
+made when something small changed that does not deserve a new version.
+``--bump patch|minor|major`` raises the version and drops the build;
+``--bump build`` raises the build and leaves the version and the
+documentation alone.
 """
 from __future__ import annotations
 
@@ -13,6 +19,8 @@ import re
 import sys
 from pathlib import Path
 from typing import Tuple
+
+from release_base import BUILD_SEPARATOR, VERSION_RE, version_text
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -25,7 +33,7 @@ DOC_PATHS = (
     Path("application") / "python" / "docs" / "installation-manual.md",
     Path("deploy") / "aws-cli-downloads" / "README.md",
 )
-VERSION_LINE_RE = re.compile(r'^version = "(\d+)\.(\d+)\.(\d+)"$')
+VERSION_LINE_RE = re.compile(r'^version = "(' + VERSION_RE.pattern[1:-1] + ')"$')
 # Lines mentioning agent-core carry the independent core package version and
 # must never receive a CLI version replacement.
 CORE_REFERENCE_MARKER = "agent-core"
@@ -41,9 +49,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--bump",
-        choices=("patch", "minor", "major"),
+        choices=("patch", "minor", "major", "build"),
         default="patch",
-        help="version segment to bump (default: patch)",
+        help="what to bump: a version segment (default: patch) or the build",
     )
     parser.add_argument(
         "--repo-root",
@@ -54,24 +62,46 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def bump_version(version: Tuple[int, int, int], segment: str) -> Tuple[int, int, int]:
-    major, minor, patch = version
+Version = Tuple[int, int, int, int]
+
+
+def parse_version(text: str) -> Version:
+    """The version's numbers; the build is 1 for a version written without
+    one."""
+
+    shown = VERSION_RE.match(text)
+    if shown is None:
+        raise ValueError(f"{text!r} is not a version (X.Y.Z or X.Y.Z{BUILD_SEPARATOR}N)")
+    major, minor, patch, build = shown.groups()
+    return int(major), int(minor), int(patch), int(build or 1)
+
+
+def bump_version(version: Version, segment: str) -> Version:
+    """The next version or build: a version bump starts the builds again at
+    one; a build bump raises the build and keeps the version."""
+
+    major, minor, patch, build = version
+    if segment == "build":
+        return major, minor, patch, build + 1
     if segment == "patch":
-        return major, minor, patch + 1
+        return major, minor, patch + 1, 1
     if segment == "minor":
-        return major, minor + 1, 0
-    return major + 1, 0, 0
+        return major, minor + 1, 0, 1
+    return major + 1, 0, 0, 1
 
 
 def replace_doc_versions(text: str, old: str, new: str) -> tuple[str, int]:
     """Replace CLI version references in ``text`` with digit guards.
 
     Neighboring digits block a match so a future ``0.1.10`` is never corrupted
-    by a ``0.1.1`` replacement, and lines referencing ``agent-core`` keep the
-    independent core package version.
+    by a ``0.1.1`` replacement, a build written after it (``0.1.1+2``) keeps
+    its version, and lines referencing ``agent-core`` keep the independent
+    core package version.
     """
 
-    pattern = re.compile(rf"(?<!\d){re.escape(old)}(?!\d)")
+    pattern = re.compile(
+        rf"(?<!\d){re.escape(old)}(?!\d)(?!{re.escape(BUILD_SEPARATOR)})"
+    )
     updated_lines: list[str] = []
     count = 0
     for line in text.splitlines(keepends=True):
@@ -107,14 +137,12 @@ def main(argv: list[str] | None = None) -> int:
     index = version_indexes[0]
     match = VERSION_LINE_RE.match(lines[index])
     assert match is not None  # guaranteed by the scan above
-    current = (
-        int(match.group(1)),
-        int(match.group(2)),
-        int(match.group(3)),
-    )
+    current = parse_version(match.group(1))
     updated = bump_version(current, args.bump)
-    old_version = ".".join(str(part) for part in current)
-    new_version = ".".join(str(part) for part in updated)
+    old_version = version_text(current)
+    new_version = version_text(updated)
+    # The documentation names versions without their builds.
+    documented_from = version_text(current[:3] + (1,))
 
     ending = "\n" if lines[index].endswith("\n") else ""
     lines[index] = f'version = "{new_version}"{ending}'
@@ -122,12 +150,15 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"crystal-lattice-cli {old_version} -> {new_version}")
     print(f"  {PYPROJECT_PATH.as_posix()}: version updated")
+    if args.bump == "build":
+        # The documentation names the version, which a build keeps.
+        return 0
     for relative in DOC_PATHS:
         doc_path = repo_root / relative
         if not doc_path.is_file():
             continue
         doc_text = doc_path.read_text(encoding="utf-8")
-        updated_text, count = replace_doc_versions(doc_text, old_version, new_version)
+        updated_text, count = replace_doc_versions(doc_text, documented_from, new_version)
         if count:
             doc_path.write_text(updated_text, encoding="utf-8")
         print(f"  {relative.as_posix()}: {count} reference(s) updated")

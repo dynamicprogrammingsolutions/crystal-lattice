@@ -23,8 +23,8 @@ is built — the subcommands, the store, the workflows — is
 | `plan` and `publish` | `gh` signed in to the repository; an AWS profile or variable that can read the store bucket (`aws configure` for the profile the download stack uses; `CLI_BUILD_STORE_BUCKET` in a workflow) |
 | The Mac targets (built here) | `uv` (`python -m pip install uv`); `npm ci` at the root once |
 | The environments building together (the default preset's `parallel`) | Nothing more: GitHub's run is started first and followed last, the machine and the container build while this Mac does; `-- --sequential` builds one at a time |
-| The Mac targets, signed (so that an application that carries them can be notarized) | The release key named by `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (locally, `source ~/.config/crystal-lattice/apple-release.env`), and the "Developer ID Application" certificate in the keychain. Without them the archives are unsigned, and an application that carries them cannot be notarized |
-| Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or by `--machine user@host` |
+| The Mac targets, signed (so that an application that carries them can be notarized) | The release key named by `CRYSTAL_APPLE_KEY_ID`, `CRYSTAL_APPLE_ISSUER_ID` and `CRYSTAL_APPLE_KEY_PATH` (the release environment file includes them, see below), and the "Developer ID Application" certificate in the keychain. Without them the archives are unsigned, and an application that carries them cannot be notarized |
+| Windows ARM64 (built on its machine) | The machine running, reachable over SSH, with Python, `uv` and Git for Windows; it is named by `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER` (the release environment file includes them), or by `--machine user@host` |
 | The GitHub targets | Nothing here: `build` starts the build workflow from `main` — the role it assumes trusts `main` and the version tags only — and waits for it |
 | The Linux targets in the container (`-- --preset container`) | Docker running. The image is built from `application/python/scripts/linux.Dockerfile` when it is missing or older than that file; what runs inside is this same command, with the commit's tree copied to it |
 
@@ -40,12 +40,40 @@ the record names the identity (`builder.runtime_signing_identity`). Code
 that the runtime's publisher signed properly is left as it is. On GitHub
 the Mac archives are not signed.
 
-The version is the commit's `application/python/pyproject.toml`. Set it
-before the commit is merged: `npm run cli:release:version` bumps the patch
-part and the documentation's references to it; edit it yourself for a minor
-or a major bump. A release tags the commit it was built from, so a version
-that is already released cannot be released again from another commit:
-`plan` says so.
+**The release environment file.** Every command of the tool's release
+reads `~/.config/crystal-lattice/cli-release.env` at start, when the file
+exists, and nothing the process already has is overridden (a workflow's
+variables and an explicit export win). The file holds what is a fact of the
+machine and not of the repository:
+
+```sh
+AWS_REGION=us-east-1
+. "$HOME/.config/crystal-lattice/windows-build.env"   # the machine's address
+. "$HOME/.config/crystal-lattice/apple-release.env"   # the signing key
+```
+
+`windows-build.env` names the Windows build machine
+(`CRYSTAL_LATTICE_WINDOWS_BUILD_HOST`, `_USER`); it is shared with the
+application's release, whose file is `manage-release.env` (the desktop's is
+`desktop-release.env`). A command that needs a value the file and the
+process both lack stops before doing anything and names it, what it is for
+and where it goes — `build` for a Mac target signed here without the key,
+or for a target built on the machine without its address. `plan` says the
+same under `checks` and stops nothing. The format is a list of assignments
+as a shell would read them (`scripts/release_environment.py`).
+
+The version is the commit's `application/python/pyproject.toml`:
+`X.Y.Z`, or `X.Y.Z+N` for the `N`-th build of a version. Set it before the
+commit is merged: `npm run cli:release:version` bumps the patch part and
+the documentation's references to it (edit it yourself for a minor or a
+major bump), and `npm run cli:release:build-number` raises the build and
+leaves the version and the documentation alone — for a minor adjustment
+that does not deserve a new version. The tag, the archive and installer
+names, `latest.txt` and the program's `--version` carry the build
+(`crystal-lattice-cli-v0.2.7+2`); the website's document names it as
+`buildNumber`. A release tags the commit it was built from, so a version
+and build that are already released cannot be released again from another
+commit: `plan` says so.
 
 ## The steps
 
@@ -72,10 +100,12 @@ two Mac targets here, Windows ARM64 on its machine, and the three GitHub
 targets through `build-crystal-lattice-cli.yml`, which tests the commit,
 builds, and records that the tests passed. The result names what was built
 where (`built_here`, `built_in_containers`, `built_on_machines`,
-`workflow`, `store`). Add `-- --targets linux-amd64,linux-arm64` to build a
-subset, `-- --preset container` to build the Linux targets in the Linux
-container on this Mac instead of on GitHub. `-- --dry-run` prints what would
-happen.
+`workflow`, `store`). Add `-- --target windows-amd64 --target windows-arm64`
+to build only those targets, in every environment (`-- --targets
+linux-amd64,linux-arm64` is the comma-separated form; what the store holds
+for the other targets stays), `-- --preset container` to build the Linux
+targets in the Linux container on this Mac instead of on GitHub. `-- --dry-run`
+prints what would happen.
 
 **3. `npm run cli:release:plan`** again: `ready` is `true` when the store is
 complete and the tag is free or names this commit.
@@ -145,6 +175,7 @@ domain.
 | --- | --- | --- |
 | `the tag … names another commit … bump it before building` | The commit declares a version that another commit already released | `npm run cli:release:version`, commit, build again |
 | `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
+| `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST, CRYSTAL_LATTICE_WINDOWS_BUILD_USER are not set` | Neither the process nor `cli-release.env` names the machine | Put them in `~/.config/crystal-lattice/windows-build.env`, or give `--machine user@host` |
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
 | `the machine does not answer (…)` | The machine is off, or SSH cannot reach it | Start it; `plan` again |
 | `built together, these lanes failed: …` | More than one environment built at once (`parallel` in the preset) and one of them failed; the others ran to their end and stored what they built | The message names each failure; its output is under the lane's title above it. Build again: what was stored is not built again |
