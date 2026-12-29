@@ -37,12 +37,13 @@ The landing package now has explicit production and staging homepage sources:
 
 Shared pages still fall back to `src/content/pages/`.
 
-The accepted public desktop release metadata used by the shared header
-download link is maintained in
-`src/content/releases/desktop.yaml`. Update its version, build number,
-supported macOS version, architectures, exact versioned DMG URL, and checksum
-only after the release artifact is publicly available and independently
-verified.
+The public desktop release metadata used by the shared header download link
+is `src/content/releases/desktop.yaml`. Like the tool's and the application's
+documents, it is fetched at build time from the download domain
+(`<base>/crystal-lattice-desktop/website-release.yaml`, written by the
+desktop release's publication from the release's own metadata); the
+committed copy is the fallback for a domain that does not answer, and no
+release writes to it. Nothing is committed for a release.
 
 ## Packages
 

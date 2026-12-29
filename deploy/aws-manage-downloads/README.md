@@ -6,11 +6,11 @@ Windows installers to the shared download domain, which
 [`deploy/aws-cli-downloads`](../aws-cli-downloads/README.md) runs:
 one bucket, one CloudFront distribution, one domain, a prefix per product.
 
-| Product                                                   | Prefix                                                             | Index                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------ |
-| The command-line tool's archives and install scripts      | `crystal-lattice-cli/`                                             | `latest.txt` (the release tag) |
-| Crystal Lattice Desktop                                   | `crystal-lattice-desktop/`                                         | `latest.txt`                   |
-| Crystal Lattice Manage, and the tool's Windows installers | `crystal-lattice-manage/` (the installers: `crystal-lattice-cli/`) | `latest.json`                  |
+| Product                                              | Prefix                     | Index                          |
+| ---------------------------------------------------- | -------------------------- | ------------------------------ |
+| The command-line tool's archives and install scripts | `crystal-lattice-cli/`     | `latest.txt` (the release tag) |
+| Crystal Lattice Desktop                              | `crystal-lattice-desktop/` | `latest.txt`                   |
+| Crystal Lattice Manage                               | `crystal-lattice-manage/`  | `latest.json`                  |
 
 Production is `https://download.crystallattice.dev`; the testing profile is
 `https://download.crystallattice.dev.dynamicprogrammingsolutions.com`.
@@ -62,17 +62,10 @@ not signed, and every file with its size, its digest and its link:
 }
 ```
 
-The tool's Windows installers, which only a Windows machine builds, are
-published next to the tool's archives:
-
-```text
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-arm64-setup.exe
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-x64-setup.exe
-crystal-lattice-cli/crystal-lattice-cli-v0.2.5-windows-installers.json
-```
-
-They are not named in the tool's own `latest.txt` or in its release metadata:
-those belong to the workflow that builds the tool's archives.
+The tool's Windows `setup.exe` installers are the tool's own release's from
+0.2.8 (`deploy/aws-cli-downloads/`); until 0.2.5's they were published by
+hand from here, and the files of 0.2.5 remain on the domain under the tool's
+prefix.
 
 ## Before the first publication
 
@@ -99,7 +92,6 @@ build/release/0.2.5/
   macos/app/            manifest.json and the files it names
   macos/app-with-cli/
   windows-arm64/app/    …
-  windows-amd64/cli/    the tool's installers (the form cli)
 ```
 
 Then, with a version that every manifest names:
@@ -108,11 +100,11 @@ Then, with a version that every manifest names:
 # Looks first: verifies, stages, prints every command, sends nothing.
 deploy/aws-manage-downloads/publish-assets.sh \
   --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
-  --version 0.2.5 --kind manage --profile test --dry-run
+  --version 0.2.5 --profile test --dry-run
 
 ALLOW_AWS_DEPLOY=1 deploy/aws-manage-downloads/publish-assets.sh \
   --release-dir desktop/crystal-lattice-manage/build/release/0.2.5 \
-  --version 0.2.5 --kind manage --profile test \
+  --version 0.2.5 --profile test \
   --source-commit "$(git rev-parse HEAD)" --allow-unsigned
 
 deploy/aws-manage-downloads/smoke.sh --profile test --version 0.2.5
@@ -126,18 +118,9 @@ statement its manifest carries, written by the build on the Mac that made
 the image; a manifest without one is "not checked, which only a Mac can",
 and is named unsigned.
 
-The tool's Windows installers are published from the same directory with
-`--kind cli`, which reads the form `cli` of `windows-arm64` and
-`windows-amd64` and writes to the tool's prefix.
-
-**Not built by any release today.** The releases by commit build the forms
-`app` and `app-with-cli`; the form `cli` — the tool's archive wrapped by
-the tool's installer script into a `setup.exe` — is built by hand
-(`build.py build --target windows-arm64 --form cli`), and the installers of
-0.2.5 were published that way. Where the form belongs is an open question
-(Q-75-1 in `tasks/20261224-release-builds-by-commit.md`); until it is
-settled, the website's tool document lists the archives and no installers.
-
+Only the application is published from here (`--kind` is gone: the tool's
+installers, once a `cli` form of the Windows targets, are made by the tool's
+own build).
 What the publisher refuses:
 
 - a file that differs from its manifest, by size or digest;

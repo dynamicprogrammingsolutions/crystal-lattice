@@ -50,6 +50,9 @@ ALLOWED_WRITE_PERMISSIONS = {
     ("release-crystal-lattice-manage.yml", "release", "contents"),
     ("release-crystal-lattice-manage.yml", "release", "id-token"),
     ("release-crystal-lattice-manage.yml", "release", "actions"),
+    # The desktop publication starts the website's deployment when the
+    # website's document changed.
+    ("desktop-release.yml", "publish", "actions"),
 }
 
 ALLOWED_ENVIRONMENTS = {

@@ -538,9 +538,6 @@ def test_only_what_a_build_needs_travel(
     (package / "link").symlink_to(package / "src")
     (tmp_path / "package.json").write_text("{}")
     (tmp_path / "package-lock.json").write_text("{}")
-    installer = tmp_path / "application" / "python" / "scripts" / "install.ps1"
-    installer.parent.mkdir(parents=True)
-    installer.write_text("param()\n")
     monkeypatch.setattr(build, "PACKAGE", package)
     monkeypatch.setattr(build, "REPOSITORY", tmp_path)
     monkeypatch.setattr(build, "CLI_BUILD", package / "build" / "cli")
@@ -553,7 +550,6 @@ def test_only_what_a_build_needs_travel(
             *kept,
             tmp_path / "package.json",
             tmp_path / "package-lock.json",
-            installer,
         ]
     )
 

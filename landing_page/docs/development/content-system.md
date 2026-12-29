@@ -34,19 +34,23 @@ retarget the hero primary action to `/download`, the Download page. The historic
 **Computer to phone** section and all other baseline content remain unchanged.
 
 Accepted public release metadata used by shared website controls lives
-under (the CLI and Manage documents are replaced at build time from the
-download domain by `scripts/fetch-releases.mjs`; the committed copies are
-the fallback for a site built where the domain does not answer, and no
-release writes to them — see `docs/development/releases.md` at the root):
+under (all three documents are replaced at build time from the download
+domain by `scripts/fetch-releases.mjs`; the committed copies are the
+fallback for a site built where the domain does not answer, and no release
+writes to them — see `docs/development/releases.md` at the root):
 
 ```text
 src/content/releases/
 ```
 
-`desktop.yaml` is authored. `manage.yaml` and `cli.yaml` are written by the
-release (`release.py site`) from what the download domain serves, and carry
-every released file with its address and digest; they are not edited by
-hand. A page names a released file as
+None of the three is edited by hand. `manage.yaml` and `cli.yaml` are
+written by the tool's and the application's releases (`release.py site`)
+from what the download domain serves, and carry every released file with
+its address and digest. `desktop.yaml` is written by the desktop release's
+publication (`deploy/aws-desktop-downloads/write-website-release.py`) from
+the release's metadata: the version, the build number, the minimum macOS,
+the architectures, and the disk image's name, address and digest. A page
+names a released file as
 `$release:<product>:<target>:<form>[:<kind>]`, and its address is resolved
 when the page is prepared.
 
@@ -110,8 +114,8 @@ installer with its digest.
 The `gettingStarted` section is a semantic ordered workflow with bounded step
 kinds for the current onboarding path: installation chooser, command,
 release-backed Desktop download, Desktop connection, mobile availability, and
-mobile connection. The Desktop download reads maintained release metadata
-rather than embedding a second artifact URL.
+mobile connection. The Desktop download reads the release metadata from
+the domain rather than embedding a second artifact URL.
 
 The mobile waitlist slot renders `WaitlistForm.astro`. Its labels, consent
 version and accessible status text come from `src/content/waitlist.yaml`.

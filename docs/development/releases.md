@@ -15,7 +15,7 @@ Run every command from the repository root.
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer, a commit that is not on the origin when GitHub is to build part of it. | Nothing: it is safe to run at any time.                                                      |
 | `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for) — one after another, or together when the preset says `parallel` (GitHub first and last). Each form is checked on the system it was built for and stored with its record.                                                                                                                  | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
-| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's two release documents are published to the download domain. Nothing is built.                                                                                                                              | A failed run can be repeated: a file already published with the same bytes is left as it is. |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's release documents are published to the download domain. Nothing is built.                                                                                                                              | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
 `current` is a switch of its own: a release normally makes its version the
 current one; it can leave the current version alone, and a published
@@ -75,8 +75,10 @@ the application.
   deployment. Nothing is committed: the rules of the `main` branch want a
   pull request with an approval, which a workflow cannot give itself
   (`Q-74-1`, decided 2026-12-28). Release the tool first: the application
-  carries the tool's released archives, and its release also publishes the
-  tool's Windows installers, which appear on the website when it does.
+  carries the tool's released archives. The tool's release makes both of its
+  Windows installers — the one-line PowerShell installer and the
+  `setup.exe` of each Windows target — beside the archives (decided
+  2026-12-29); nothing of the tool waits for the application's release.
 
 ## What the products share
 
@@ -125,7 +127,9 @@ second run publishes that candidate by its run id. Its build number is not
 declared by the commit. Its version is: in one place, the lane's
 `DEFAULT_MARKETING_VERSION`, which the Xcode project follows, bumped by one
 script like the other products (0.2.7 since 2026-12-29, the other products'
-number). What the pattern lacks for it is recorded in
+number). Its publication writes the website's release document to the
+download domain, as the other releases do, and starts the website's
+deployment when it changed. What the pattern lacks for it is recorded in
 `tasks/20261224-release-builds-by-commit.md`.
 
 These commands do not publish a download:

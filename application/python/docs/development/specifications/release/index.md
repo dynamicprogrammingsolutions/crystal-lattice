@@ -32,8 +32,8 @@ This specification has three layers:
 | Group | How it applies to the tool |
 | --- | --- |
 | The steps | `cli:release:plan`, `cli:release:build` and `cli:release:publish` run `plan`, `run` and `release` of `application/python/scripts/release_cli.py`; `cli:release:current` runs `current`. Each ends with one line of JSON. |
-| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`; the build workflow writes `tests.json` after its test job passed. `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
-| The release | The tag `crystal-lattice-cli-v<version>` starts "Release crystal-lattice-cli": the six archives are taken from the store, verified, given the GitHub Release, and published by `deploy/aws-cli-downloads/publish-assets.sh` with the two one-line installers and `latest.txt`. |
+| Builds by commit | The six archives of a commit are stored under `crystal-lattice-cli/<commit>/<target>/` in the profile's store bucket, each with `record.json`, a Windows target's `setup.exe` beside its archive; the build workflow writes `tests.json` after its test job passed. `release-presets/cli/default.json` builds the two Mac targets on this Mac and Windows ARM64 on a machine, and gives the other three to GitHub. |
+| The release | The tag `crystal-lattice-cli-v<version>` starts "Release crystal-lattice-cli": the six archives and the two Windows installers are taken from the store, verified, given the GitHub Release, and published by `deploy/aws-cli-downloads/publish-assets.sh` with the two one-line installers and `latest.txt`. |
 | Current | `latest.txt` on the download domain. `publish` moves it unless `--no-current`; `cli:release:current -- --version <version>` moves it later and uploads nothing but the marker. |
 | A rehearsal | `--profile test` addresses the testing domain; `--draft` stops after the draft GitHub Release. |
 | Access for people and agents | The scripts at the repository root, the tasks `Release: CLI: …`, and one JSON line per command. The commit is `--sha` (default: the checkout's head). |
@@ -47,7 +47,7 @@ This specification has three layers:
 | The command | `application/python/scripts/release_cli.py`; `release_base.py`, `build_store.py` beside it; `scripts/release_presets.py` at the root |
 | The version | `application/python/pyproject.toml`, `project.version`; `cli:release:version` bumps the patch and the documentation's references |
 | The tag | `crystal-lattice-cli-v<version>` |
-| The forms | Six archives, `crystal-lattice-python-runtime-v<version>-<target>.tar.gz` or `.zip`, for `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`, `windows-amd64`, `windows-arm64` |
+| The forms | Six archives, `crystal-lattice-python-runtime-v<version>-<target>.tar.gz` or `.zip`, for `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`, `windows-amd64`, `windows-arm64`; and a `setup.exe` for each Windows target, `crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`, compiled from its archive |
 | The presets | `release-presets/cli/default.json` (Mac first) and `release-presets/cli/github.json` (everything on GitHub) |
 | The store | The download stack's bucket (its `BuildStoreBucket` output; the variable `CLI_BUILD_STORE_BUCKET` in a workflow), prefix `crystal-lattice-cli/`; objects go after 30 days |
 | The build workflow | `.github/workflows/build-crystal-lattice-cli.yml`: Test, Plan, Build (a matrix of the GitHub targets not stored yet), Record. Started by hand only. |
@@ -61,7 +61,7 @@ what the workflows and the machines run, and is not in the procedure:
 `build` (one archive), `store put|get|status|tests`, `targets`, `status`,
 and `publish-from-store` (what the release workflow runs for a tag).
 
-**What `plan` checks.** The store (the six archives and the tests record),
+**What `plan` checks.** The store (the six archives, the two Windows installers and the tests record),
 the tag on the origin (free, naming this commit, or another), the version on
 the download domain (published, current, a newer one current), and, for what
 is left to build, whether this machine has `uv` for the local targets and

@@ -16,6 +16,14 @@ produced `0.9.0 (4)` from clean source
 Publication run `36685765746` published that exact candidate on September 30
 through the existing download CDN.
 
+The publication also writes the website's release document for the desktop
+app (`crystal-lattice-desktop/website-release.yaml` on the download domain,
+from the release's own metadata) and starts the website's deployment when it
+changed; the website's build fetches that document, as it does the tool's and
+the application's. Nothing is committed for a release, and the workflow
+takes its version from the lane (`DEFAULT_MARKETING_VERSION`) and from the
+verified candidate, not from its own text.
+
 The DMG contains the application and an Applications shortcut. Mount it, copy
 Crystal Lattice Desktop to Applications and launch it there; Metro and a source
 checkout are not required. The DMG does not install the CLI. Start a compatible
