@@ -1588,11 +1588,12 @@ stays).
   installer beside each Windows archive, its store keeps it, its release
   publishes it, and the application lost the `cli` form and its `--kind
   cli` publication. Closes Q-75-1. *User, 2026-12-29.*
-- **D-77-2 — The user runs the releases; the agent names what is due and
-  hands over the commands.** "I want to run release myself instead of you
-  running, that you would run anyway because something was updated." No
-  release is run by the agent from 2026-12-29 without being asked. *User,
-  2026-12-29.*
+- **2026-12-29 — the user runs the next releases themselves, for now, to
+  see where the time goes** ("I want to run release myself instead of you
+  running, that you would run anyway because something was updated" — "I
+  asked it now … because I want to see why it takes so much time, but it's
+  not a rule"). The agent names what is due and hands over the commands;
+  where the time goes is written in the implementation notes below.
 - **D-75-2 — The environments that share nothing build together, as a
   preset's `parallel` says; both default presets say so.** "Did you update
   the build script to build things in parallel (at least what consumes
@@ -1812,8 +1813,7 @@ which they said may bring changes.
     0.2.5, to the byte of `Content-Length`. Not yet proven: a build on
     GitHub's Windows runner and on the machine (NSIS is preinstalled on the
     runner; the machine has Tauri's copy, and its setup script now installs
-    NSIS 3.11) — the first release carries that proof, and it is the
-    user's to run (D-77-2).
+    NSIS 3.11) — the first release carries that proof.
   - *The website's desktop document:* `write-website-release.py` writes it
     from `release-metadata.json`; `publish-assets.sh` publishes it with the
     download and says `changed` or `same`; the desktop workflow reads its
