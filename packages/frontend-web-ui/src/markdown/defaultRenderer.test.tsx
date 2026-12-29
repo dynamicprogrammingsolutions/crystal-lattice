@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MarkdownContent } from './MarkdownContent';
 import { createDefaultMarkdownRenderer } from './defaultRenderer';
-import { Link } from './parts/Link';
+import { Link } from './elements/Link';
 import { referenceText } from './references';
 import type { FileReference } from './types';
 

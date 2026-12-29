@@ -84,8 +84,8 @@ export { MarkdownContent } from './markdown/MarkdownContent';
 export type { MarkdownContentProps } from './markdown/MarkdownContent';
 export { createDefaultMarkdownRenderer } from './markdown/defaultRenderer';
 export type { DefaultMarkdownRendererOptions } from './markdown/defaultRenderer';
-export { Link } from './markdown/parts/Link';
-export type { LinkAppearance, LinkProps } from './markdown/parts/Link';
+export { Link } from './markdown/elements/Link';
+export type { LinkAppearance, LinkProps } from './markdown/elements/Link';
 export { closeIncompleteMarkdown } from './markdown/streaming';
 export {
   isWebUrl,

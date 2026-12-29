@@ -216,6 +216,13 @@ must restrict deployment to `main`. The branch restriction belongs to GitHub
 because an OIDC token for a job that references an environment identifies the
 environment rather than the branch in its subject.
 
+The web application is built and deployed by a job of its own, `Build and
+Deploy Web App`, in the `production-sites` environment. It runs once the
+repository variable `APP_BUCKET` names its bucket, and a fault in it leaves
+the site and the documentation deployed: they do not wait for it. A release
+of a product starts this workflow on `main` when the website's release
+documents changed, and the application is deployed then too, from `main`.
+
 The helper scripts read CloudFormation stack outputs automatically. You do not
 need to copy values from `up.sh` into GitHub by hand.
 

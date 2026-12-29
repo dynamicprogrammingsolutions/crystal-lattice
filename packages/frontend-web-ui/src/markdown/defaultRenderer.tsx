@@ -9,9 +9,9 @@ import type { FileReference, MarkdownRenderer } from './types';
 import { isWebUrl, parseFileReference } from './references';
 import { rehypeProseFileReferences } from './proseReferences';
 import { closeIncompleteMarkdown, normalizeDisplayMath } from './streaming';
-import { CodeBlock, CodeBlockContext, textOf } from './parts/CodeBlock';
-import type { CopyText } from './parts/CopyButton';
-import type { LinkAppearance } from './parts/Link';
+import { CodeBlock, CodeBlockContext, textOf } from './elements/CodeBlock';
+import type { CopyText } from './elements/CopyButton';
+import type { LinkAppearance } from './elements/Link';
 
 import './markdown.css';
 import './katex.css';

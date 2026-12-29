@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 
-import { contentSecurityPolicyPlugin } from './build/contentSecurityPolicy.ts';
+import { contentSecurityPolicyPlugin } from './plugins/contentSecurityPolicy.ts';
 
 /** The chunk each library goes to, by its name in `node_modules`. */
 const CHUNK_FOR_LIBRARY = {

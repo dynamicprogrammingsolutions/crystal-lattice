@@ -30,6 +30,9 @@ PRIVILEGED_TRIGGER_RE = re.compile(
 ALLOWED_WRITE_PERMISSIONS = {
     ("deploy-static-sites.yml", "deploy-production", "id-token"),
     ("deploy-static-sites.yml", "deploy-staging", "id-token"),
+    # The web application, in a job of its own so that it never holds back
+    # the site and the documentation.
+    ("deploy-static-sites.yml", "deploy-web-app", "id-token"),
     ("desktop-release.yml", "publish", "id-token"),
     # Builds by commit store under the release role's credentials; they
     # publish nothing.
@@ -53,6 +56,7 @@ ALLOWED_WRITE_PERMISSIONS = {
 
 ALLOWED_ENVIRONMENTS = {
     ("deploy-static-sites.yml", "deploy-production", "production-sites"),
+    ("deploy-static-sites.yml", "deploy-web-app", "production-sites"),
     ("deploy-static-sites.yml", "deploy-staging", "staging-sites"),
     ("ios-testflight.yml", "release", "testflight"),
     ("release-crystal-lattice-cli.yml", "release", "cli-release"),
@@ -228,7 +232,9 @@ def validate_static_site_deploy(errors: list[str]) -> None:
 
     if re.search(r"^    AWS_ROLE_TO_ASSUME:", text, flags=re.MULTILINE):
         errors.append(f"{STATIC_SITE_DEPLOY}: AWS role secret must not be job-scoped")
-    if text.count("role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}") != 2:
+    # One per deployment job: the site with the documentation, the staging
+    # site, and the web application.
+    if text.count("role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}") != 3:
         errors.append(
             f"{STATIC_SITE_DEPLOY}: each deployment job must pass its "
             "environment-scoped AWS role directly to the credentials step"
@@ -252,9 +258,15 @@ def validate_static_site_deploy(errors: list[str]) -> None:
         "- name: Configure Staging AWS Credentials",
         "- name: Deploy Staging Landing Site",
     ]
+    web_app_steps = [
+        "- name: Build Web App",
+        "- name: Configure Web App AWS Credentials",
+        "- name: Deploy Web App",
+    ]
     for required_steps, label in (
         (production_steps, "production"),
         (staging_steps, "staging"),
+        (web_app_steps, "web application"),
     ):
         positions = []
         for step in required_steps:
