@@ -978,7 +978,8 @@ Set the version first and merge to `main`: `npm run cli:release:version`
 bumps the patch part and the documentation's references to it (edit
 `application/python/pyproject.toml` for a minor or a major bump), and
 `npm run cli:release:build-number` raises the build of the version
-(`0.2.7+2`: a minor adjustment that does not deserve a new version). The
+(`0.2.7-2`: a minor adjustment that does not deserve a new version; the
+program reports it as `0.2.7.post2`). The
 tag is `crystal-lattice-cli-v<version>`, the version the commit declares,
 with its build. The release commands read their environment from
 `~/.config/crystal-lattice/cli-release.env`; see

@@ -63,15 +63,18 @@ same under `checks` and stops nothing. The format is a list of assignments
 as a shell would read them (`scripts/release_environment.py`).
 
 The version is the commit's `application/python/pyproject.toml`:
-`X.Y.Z`, or `X.Y.Z+N` for the `N`-th build of a version. Set it before the
+`X.Y.Z`, or `X.Y.Z-N` for the `N`-th build of a version. Set it before the
 commit is merged: `npm run cli:release:version` bumps the patch part and
 the documentation's references to it (edit it yourself for a minor or a
 major bump), and `npm run cli:release:build-number` raises the build and
 leaves the version and the documentation alone — for a minor adjustment
 that does not deserve a new version. The tag, the archive and installer
-names, `latest.txt` and the program's `--version` carry the build
-(`crystal-lattice-cli-v0.2.7+2`); the website's document names it as
-`buildNumber`. A release tags the commit it was built from, so a version
+names and `latest.txt` carry the build (`crystal-lattice-cli-v0.2.7-2`); the
+website's document names it as `buildNumber`. The program's `--version`
+carries it as Python spells a post-release (`0.2.7.post2` for `0.2.7-2`):
+a package's metadata normalizes the hyphen. The separator is `-` because
+the download domain answered 403 for a `+` in a URL (2026-12-29). A release
+tags the commit it was built from, so a version
 and build that are already released cannot be released again from another
 commit: `plan` says so.
 

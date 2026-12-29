@@ -103,7 +103,7 @@ def test_the_document_lists_the_archives_then_the_installers_with_the_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[str] = []
-    served(monkeypatch, "0.2.7+2", records_of("0.2.7+2"), asked)
+    served(monkeypatch, "0.2.7-2", records_of("0.2.7-2"), asked)
 
     code, result, err = site(tmp_path)
 
@@ -112,15 +112,15 @@ def test_the_document_lists_the_archives_then_the_installers_with_the_build(
     written = result["written"]["cli"]
     assert written == {
         "path": str(tmp_path / "site" / "cli.yaml"),
-        "version": "0.2.7+2",
+        "version": "0.2.7-2",
         "buildNumber": 2,
         "files": 8,
     }
     document = yaml.safe_load((tmp_path / "site" / "cli.yaml").read_text())
     assert document["product"] == "Crystal Lattice CLI"
-    assert document["version"] == "0.2.7+2"
+    assert document["version"] == "0.2.7-2"
     assert document["buildNumber"] == 2
-    assert document["tag"] == "crystal-lattice-cli-v0.2.7+2"
+    assert document["tag"] == "crystal-lattice-cli-v0.2.7-2"
     assert document["unsigned"] == []
     assert [file["form"] for file in document["files"]] == ["archive"] * 6 + [
         "installer"
@@ -134,8 +134,8 @@ def test_the_document_lists_the_archives_then_the_installers_with_the_build(
         "target": "windows-amd64",
         "form": "installer",
         "kind": "installer",
-        "name": "crystal-lattice-cli-v0.2.7+2-windows-x64-setup.exe",
-        "url": f"{BASE}/crystal-lattice-cli-v0.2.7+2-windows-x64-setup.exe",
+        "name": "crystal-lattice-cli-v0.2.7-2-windows-x64-setup.exe",
+        "url": f"{BASE}/crystal-lattice-cli-v0.2.7-2-windows-x64-setup.exe",
         "bytes": 8_000,
         "sha256": "b" * 64,
     }
@@ -178,7 +178,7 @@ def test_a_commit_built_before_the_installers_were_the_tool_s_own_lists_archives
 def test_a_dry_run_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    served(monkeypatch, "0.2.7+2", records_of("0.2.7+2"))
+    served(monkeypatch, "0.2.7-2", records_of("0.2.7-2"))
 
     code, result, err = site(tmp_path, "--dry-run")
 
@@ -191,13 +191,13 @@ def test_a_dry_run_writes_nothing(
 def test_a_current_version_no_tag_names_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    served(monkeypatch, "0.2.7+2", records_of("0.2.7+2"))
+    served(monkeypatch, "0.2.7-2", records_of("0.2.7-2"))
     monkeypatch.setattr(release_cli, "commit_of_tag", lambda repo, tag: None)
 
     code, _, err = site(tmp_path)
 
     assert code == 1
-    assert "has no tag crystal-lattice-cli-v0.2.7+2" in err
+    assert "has no tag crystal-lattice-cli-v0.2.7-2" in err
     assert not (tmp_path / "site").exists()
 
 

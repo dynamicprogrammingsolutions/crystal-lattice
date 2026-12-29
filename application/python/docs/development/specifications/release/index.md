@@ -81,7 +81,7 @@ on Windows. They run where the archive was built, through
   until an EC2 Mac is set up (D-70-2).
 - Windows ARM64 is built on the Windows machine, named by the environment
   (`machine`; D-70-9).
-- The version carries its build, `X.Y.Z+N` (D-78-1): a minor adjustment is
+- The version carries its build, `X.Y.Z-N` (D-78-1): a minor adjustment is
   the next build of the version, not a new version; `--target` selects what
   a build builds (D-78-2); the release environment is one file per program
   under `~/.config/crystal-lattice` (D-78-3).

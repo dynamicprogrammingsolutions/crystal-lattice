@@ -231,25 +231,23 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
 PROBE_SECONDS = 20
 
 
-#: A version of the tool: ``X.Y.Z`` or ``X.Y.Z+N``, the latter the ``N``-th
+#: A version of the tool: ``X.Y.Z`` or ``X.Y.Z-N``, the latter the ``N``-th
 #: build of the version (a minor adjustment made without a new version; the
-#: first build carries no number). The separator is Python's for a local
-#: version and semver's for build metadata; it is one constant, to be turned
-#: to ``-`` (a post-release in Python's versioning) should ``+`` trouble a
-#: URL anywhere.
-BUILD_SEPARATOR = "+"
-VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?$")
+#: first build carries no number). The separator is ``-`` (D-78-1): ``+`` was
+#: the first choice, and the download domain answered 403 for it in a URL
+#: (the release of 2026-12-29, run 52625233027; the object was there under
+#: ``%2B``). In Python's versioning ``0.2.7-2`` is a post-release, which a
+#: package's metadata spells ``0.2.7.post2`` and ``crystal-lattice --version``
+#: prints; in semver's it is a pre-release, which sorts before ``0.2.7``.
+BUILD_SEPARATOR = "-"
+VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$")
 
 
 def parse_version(version: str) -> tuple[int, int, int, int]:
     """The numbers of a version and its build (1 for a version without one);
     a ``ReleaseError`` for a string that is not a version."""
 
-    shown = (
-        VERSION_RE.match(version)
-        if BUILD_SEPARATOR == "+"
-        else re.match(r"^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$", version)
-    )
+    shown = VERSION_RE.match(version)
     if shown is None:
         raise ReleaseError(
             f"{version!r} is not a version (X.Y.Z or X.Y.Z{BUILD_SEPARATOR}N)"

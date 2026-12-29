@@ -48,10 +48,12 @@ one script: `cli:release:version` for the tool, `manage:release:version` for
 the application.
 
 The tool's version carries a build number: `0.2.7` is the first build of
-the version, `0.2.7+2` its second — made when something small changed that
+the version, `0.2.7-2` its second — made when something small changed that
 does not deserve a new version (`npm run cli:release:build-number`; the
-version bump starts the builds again). The tag, the file names, `latest.txt`
-and the program's `--version` carry it.
+version bump starts the builds again). The tag, the file names and
+`latest.txt` carry it; the program's `--version` spells it as Python does a
+post-release (`0.2.7.post2`). The separator is `-`, not semver's `+`: the
+download domain does not serve a `+` in a URL (2026-12-29).
 
 **The release environment.** Nothing of the machine a release runs on is in
 the repository, and nothing has to be exported by hand: each program's

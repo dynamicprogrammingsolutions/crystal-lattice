@@ -190,7 +190,7 @@ test("a document of another shape is refused", async () => {
 
 test("the tool's document may carry its build number, as a number", async () => {
   const withBuild =
-    'product: "Crystal Lattice CLI"\nversion: "9.8.7+2"\nbuildNumber: 2\ntag: "crystal-lattice-cli-v9.8.7+2"\nfiles:\n  - target: "linux-amd64"\n    form: "archive"\n    kind: "archive"\n    name: "a.tar.gz"\n    url: "https://download.example/crystal-lattice-cli/a.tar.gz"\n    bytes: 1\n    sha256: "abc"\n';
+    'product: "Crystal Lattice CLI"\nversion: "9.8.7-2"\nbuildNumber: 2\ntag: "crystal-lattice-cli-v9.8.7-2"\nfiles:\n  - target: "linux-amd64"\n    form: "archive"\n    kind: "archive"\n    name: "a.tar.gz"\n    url: "https://download.example/crystal-lattice-cli/a.tar.gz"\n    bytes: 1\n    sha256: "abc"\n';
   const accepted = await domain({
     ...served,
     "/crystal-lattice-cli/website-release.yaml": withBuild,

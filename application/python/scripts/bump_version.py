@@ -6,7 +6,7 @@ syncs the previous version string in the documentation files that reference it
 (the root README status line, the application README install/archive examples,
 the installation guides, and the deploy runbook examples).
 
-The version is ``X.Y.Z`` or ``X.Y.Z+N``: the ``N``-th build of the version,
+The version is ``X.Y.Z`` or ``X.Y.Z-N``: the ``N``-th build of the version,
 made when something small changed that does not deserve a new version.
 ``--bump patch|minor|major`` raises the version and drops the build;
 ``--bump build`` raises the build and leaves the version and the
@@ -94,13 +94,13 @@ def replace_doc_versions(text: str, old: str, new: str) -> tuple[str, int]:
     """Replace CLI version references in ``text`` with digit guards.
 
     Neighboring digits block a match so a future ``0.1.10`` is never corrupted
-    by a ``0.1.1`` replacement, a build written after it (``0.1.1+2``) keeps
+    by a ``0.1.1`` replacement, a build written after it (``0.1.1-2``) keeps
     its version, and lines referencing ``agent-core`` keep the independent
     core package version.
     """
 
     pattern = re.compile(
-        rf"(?<!\d){re.escape(old)}(?!\d)(?!{re.escape(BUILD_SEPARATOR)})"
+        rf"(?<!\d){re.escape(old)}(?!\d)(?!{re.escape(BUILD_SEPARATOR)}\d)"
     )
     updated_lines: list[str] = []
     count = 0
