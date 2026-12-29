@@ -144,7 +144,7 @@ On success, the command prints the DMG's absolute path, version/build, checksum,
 and an `open` command. The default version's DMG can be opened from the root:
 
 ```sh
-open "desktop/crystal-lattice-control-desktop-rn/build/macos-release/Crystal-Lattice-Desktop-v0.9.0-universal.dmg"
+open "desktop/crystal-lattice-control-desktop-rn/build/macos-release/Crystal-Lattice-Desktop-v0.2.7-universal.dmg"
 ```
 
 Quit the running app, then drag **Crystal Lattice Desktop** onto the

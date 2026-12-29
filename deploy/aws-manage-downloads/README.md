@@ -130,6 +130,14 @@ The tool's Windows installers are published from the same directory with
 `--kind cli`, which reads the form `cli` of `windows-arm64` and
 `windows-amd64` and writes to the tool's prefix.
 
+**Not built by any release today.** The releases by commit build the forms
+`app` and `app-with-cli`; the form `cli` — the tool's archive wrapped by
+the tool's installer script into a `setup.exe` — is built by hand
+(`build.py build --target windows-arm64 --form cli`), and the installers of
+0.2.5 were published that way. Where the form belongs is an open question
+(Q-75-1 in `tasks/20261224-release-builds-by-commit.md`); until it is
+settled, the website's tool document lists the archives and no installers.
+
 What the publisher refuses:
 
 - a file that differs from its manifest, by size or digest;
