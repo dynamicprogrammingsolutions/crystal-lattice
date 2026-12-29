@@ -311,14 +311,24 @@ def http_status(url: str) -> int | None:
 def fetch_text(url: str) -> str | None:
     """The text at ``url``, or nothing when it could not be read."""
 
+    return fetch_text_with_error(url)[0]
+
+
+def fetch_text_with_error(url: str) -> tuple[str | None, str | None]:
+    """The text at ``url`` and nothing, or nothing and why it could not be
+    read: a release workflow reported "no current version" twice without a
+    word of the cause (2026-12-29, runs 52633018945 and 52634324844)."""
+
     import urllib.error
     import urllib.request
 
     try:
         with urllib.request.urlopen(url, timeout=PROBE_SECONDS) as response:
-            return response.read().decode("utf-8")
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
+            return response.read().decode("utf-8"), None
+    except urllib.error.HTTPError as error:
+        return None, f"HTTP {error.code} {error.reason}"
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        return None, f"{type(error).__name__}: {error}"
 
 
 def release_checks(
@@ -378,7 +388,8 @@ def release_checks(
                 "the tag is free, or names this commit",
                 False,
                 f"{tag} names another commit ({named[:12]}): the version {version} "
-                "is taken; bump it before building",
+                f"is taken; bump it before building, or release that commit again "
+                f"with --sha {named[:12]}",
                 blocking=True,
             )
     if not base_url:

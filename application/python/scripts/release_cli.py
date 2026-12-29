@@ -75,7 +75,7 @@ from release_base import (  # noqa: E402
     cache_dir,
     commit_of,
     commit_on_origin as commit_is_on_origin,
-    fetch_text,
+    fetch_text_with_error,
     git,
     locate_archive,
     release_checks,
@@ -802,18 +802,32 @@ def missing_of(report: dict[str, Any]) -> list[str]:
 
 def current_version_at(base_url: str, *, attempts: int = 3) -> str | None:
     """The version the domain's `latest.txt` names, or nothing when it could
-    not be read, or names none. The text is asked for up to *attempts* times,
-    five seconds apart: the release's own workflow reads it seconds after it
-    was written and the distribution invalidated, and one read failed there
-    (2026-12-29, run 52633018945; the step said nothing of a failed read)."""
+    not be read, or names none (``current_version_read`` says which)."""
 
+    return current_version_read(base_url, attempts=attempts)[0]
+
+
+def current_version_read(
+    base_url: str, *, attempts: int = 3
+) -> tuple[str | None, str | None]:
+    """The version the domain's `latest.txt` names, or nothing and why: the
+    text could not be read (the last read's error), or names none. The text
+    is asked for up to *attempts* times, five seconds apart: the release's
+    own workflow reads it seconds after it was written and the distribution
+    invalidated, and the reads failed there without a word of the cause
+    (2026-12-29, runs 52633018945 and 52634324844)."""
+
+    why = "it names none"
     for attempt in range(1, attempts + 1):
-        shown = fetch_text(f"{base_url}/crystal-lattice-cli/latest.txt")
+        shown, error = fetch_text_with_error(
+            f"{base_url}/crystal-lattice-cli/latest.txt"
+        )
         if shown and shown.strip():
-            return shown.strip().removeprefix(f"{TAG_PREFIX}")
+            return shown.strip().removeprefix(f"{TAG_PREFIX}"), None
+        why = f"it could not be read ({error})" if error else "it names none"
         if attempt < attempts:
             time.sleep(5)
-    return None
+    return None, why
 
 
 def machine_answers(machine: Machine) -> str | None:
@@ -1799,11 +1813,10 @@ def site(args: argparse.Namespace) -> dict[str, Any]:
 
     repo = Path(args.repo).resolve()
     base = download_base_url(args).rstrip("/")
-    version = current_version_at(base)
+    version, why = current_version_read(base)
     if not version:
         raise ReleaseError(
-            f"the download domain at {base} names no current version "
-            "(its latest.txt could not be read, or is empty): publish the version again"
+            f"the download domain at {base} names no current version: {why}"
         )
     tag_commit = commit_of_tag(repo, tag_of(version))
     if tag_commit is None:

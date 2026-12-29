@@ -65,7 +65,9 @@ def served(
     store is asked about are noted."""
 
     monkeypatch.setattr(
-        release_cli, "fetch_text", lambda url: f"crystal-lattice-cli-v{version}"
+        release_cli,
+        "fetch_text_with_error",
+        lambda url: (f"crystal-lattice-cli-v{version}", None),
     )
     monkeypatch.setattr(release_cli, "commit_of_tag", lambda repo, tag: COMMIT)
     monkeypatch.setattr(
@@ -204,13 +206,15 @@ def test_a_current_version_no_tag_names_is_refused(
 def test_a_domain_that_names_no_current_version_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(release_cli, "fetch_text", lambda url: "")
+    monkeypatch.setattr(
+        release_cli, "fetch_text_with_error", lambda url: (None, "HTTP 403 Forbidden")
+    )
     monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
 
     code, _, err = site(tmp_path)
 
     assert code == 1
-    assert "names no current version" in err and "could not be read" in err
+    assert "names no current version: it could not be read (HTTP 403 Forbidden)" in err
 
 
 def test_a_current_version_that_is_not_read_at_once_is_asked_for_again(
@@ -221,16 +225,22 @@ def test_a_current_version_that_is_not_read_at_once_is_asked_for_again(
     said the domain named no version. A read that fails is tried again."""
 
     reads: list[str | None] = []
-    answers = iter([None, "", "crystal-lattice-cli-v0.2.7-2\n"])
+    answers = iter(
+        [
+            (None, "HTTP 403 Forbidden"),
+            ("", None),
+            ("crystal-lattice-cli-v0.2.7-2\n", None),
+        ]
+    )
 
-    def fetch(url: str) -> str | None:
+    def fetch(url: str) -> tuple[str | None, str | None]:
         reads.append(url)
         return next(answers)
 
-    monkeypatch.setattr(release_cli, "fetch_text", fetch)
+    monkeypatch.setattr(release_cli, "fetch_text_with_error", fetch)
     monkeypatch.setattr(release_cli.time, "sleep", lambda seconds: None)
     served(monkeypatch, "0.2.7-2", records_of("0.2.7-2"))
-    monkeypatch.setattr(release_cli, "fetch_text", fetch)
+    monkeypatch.setattr(release_cli, "fetch_text_with_error", fetch)
 
     code, result, err = site(tmp_path)
 

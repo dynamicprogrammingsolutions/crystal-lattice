@@ -176,7 +176,7 @@ domain.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `the tag … names another commit … bump it before building` | The commit declares a version that another commit already released | `npm run cli:release:version`, commit, build again |
+| `the tag … names another commit … bump it before building, or release that commit again with --sha …` | The commit declares a version that another commit already released | For a new build, `npm run cli:release:version`, commit, build again. To repeat the release of the tagged commit (a run that failed after the tag was pushed), `npm run cli:release:publish -- --sha <that commit>` |
 | `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
 | `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST, CRYSTAL_LATTICE_WINDOWS_BUILD_USER are not set` | Neither the process nor `cli-release.env` names the machine | Put them in `~/.config/crystal-lattice/windows-build.env`, or give `--machine user@host` |
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
@@ -191,7 +191,7 @@ domain.
 | `… (could not be fetched: …)` | The store holds the form but its copy failed three times; the reason is the CLI's | Run the command again; if it stays, the reason says what to fix |
 | `Published already with the same bytes: …` | Not a failure: a repeated publication leaves what it published before | Nothing |
 | `the AWS CLI failed (HeadObject … Forbidden)` | The role may not list the prefix, so a missing key answers "forbidden" (D-71-14) | Update the role from `deploy/aws-cli-downloads/github-oidc-role.yaml` |
-| A release run failed after the tag was pushed | The tag is there; the release may be repeated | Fix the cause; `npm run cli:release:publish` starts the workflow for the existing tag |
+| A release run failed after the tag was pushed | The tag is there; the release may be repeated | Fix the cause; `npm run cli:release:publish -- --sha <the tagged commit>` starts the workflow for the existing tag (the head is not the tagged commit once the cause was fixed in a new commit) |
 
 ## Where things are
 

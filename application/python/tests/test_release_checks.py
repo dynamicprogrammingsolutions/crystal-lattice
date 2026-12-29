@@ -165,7 +165,8 @@ def test_a_tag_that_names_another_commit_says_to_bump_the_version() -> None:
     assert report["ready"] is False
     assert report["blocking"] == [
         f"crystal-lattice-cli-v{VERSION} names another commit (fedcba987654): the "
-        "version 0.2.5 is taken; bump it before building"
+        "version 0.2.5 is taken; bump it before building, or release that commit "
+        "again with --sha fedcba987654"
     ]
 
 
