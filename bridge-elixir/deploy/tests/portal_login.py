@@ -505,26 +505,55 @@ def confirm_mailbox(page, address):
         page.locator("button[type=submit]:visible").click()
 
 
-def check_password_account(page, identifier):
-    form = page.locator("ak-stage-prompt form").filter(has=page.locator("input[name=password]"))
+def check_password_account(page, identifier, *, assigned=False):
+    form = page.locator("ak-stage-prompt form").filter(
+        has=page.locator("input[name=password]")
+    )
     account = form.get_by_label("Sign in as", exact=True)
     account.wait_for(state="visible")
     assert account.input_value() == identifier
+    assert account.get_attribute("type") == ("text" if assigned else "email")
     assert account.get_attribute("autocomplete") == "username"
     assert account.get_attribute("readonly") is not None and account.is_enabled()
     assert form.locator('input[autocomplete="new-password"]').count() == 2
+    # Password managers can pair a password with the preceding focusable input.
+    assert form.locator("input:visible").evaluate_all(
+        "inputs => inputs.map(input => input.name)"
+    ) == ["username", "password", "password_repeat"]
+    form.locator("input[name=password]").focus()
+    page.keyboard.press("Shift+Tab")
+    assert account.evaluate("input => input.matches(':focus')")
+
+
+def finish_profile(page, display_name):
+    profile = page.locator("ak-stage-prompt form").filter(
+        has=page.locator("input[name=name]")
+    )
+    profile.wait_for(state="visible")
+    assert profile.locator("input").evaluate_all(
+        "inputs => inputs.map(i => i.name)"
+    ) == ["name"]
+    assert not page.locator('input[type=password]').count()
+    profile.locator('input[name=name]').fill(display_name)
+    profile.locator('button[type=submit]').click()
+    page.locator('input[name=password]').wait_for(state="visible")
 
 
 def finish_credentials(page, address, display_name, password, destination, *, alias=None):
     confirm_mailbox(page, address)
-    check_password_account(page, alias or address)
-    for field, value in [
-        ("name", display_name),
-        ("password", password),
-        ("password_repeat", password),
-    ]:
-        page.locator(f"input[name={field}]:visible").fill(value)
-    page.locator("button[type=submit]:visible").click()
+    finish_profile(page, display_name)
+    check_password_account(page, alias or address, assigned=alias is not None)
+    page.locator('input[name=password]').fill(password)
+    page.locator('input[name=password_repeat]').fill(password + "-mismatch")
+    with page.expect_response(
+        lambda r: r.request.method == "POST" and "/api/v3/flows/executor/" in r.url
+    ):
+        page.locator('button[type=submit]:visible').click()
+    check_password_account(page, alias or address, assigned=alias is not None)
+    assert not page.locator('input[name=name]').count()
+    page.locator('input[name=password]').fill(password)
+    page.locator('input[name=password_repeat]').fill(password)
+    page.locator('button[type=submit]:visible').click()
     page.wait_for_url(destination)
 
 
@@ -565,9 +594,9 @@ def interrupted_check(browser, admin, issuer, inbox, password):
     page = browser.new_page(locale="en-US")
     page.goto(confirmations[0])
     confirm_mailbox(page, address)
+    finish_profile(page, username)
     check_password_account(page, address)
     for field, value in [
-        ("name", username),
         ("password", password),
         ("password_repeat", password),
     ]:

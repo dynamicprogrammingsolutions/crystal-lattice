@@ -74,6 +74,18 @@ entries:
     attrs:
       execution_logging: false
       expression: !File /blueprints/bridge-admin/complete.expr
+  # Profile data has its own page, keeping the password form unambiguous.
+  # The shared name prompt is also used during social enrollment.
+  - model: authentik_stages_prompt.prompt
+    id: password-display-name
+    identifiers: {name: crystal-admin-password-display-name}
+    attrs:
+      field_key: name
+      label: Display name
+      placeholder: Display name
+      type: text
+      required: true
+      order: -2
   # Authentik's text_read_only prompt omits autocomplete. Render the account
   # hint inside the same form as the new-password inputs. This value is for
   # password managers only. Enrollment uses the verified reservation.
@@ -89,13 +101,18 @@ entries:
       initial_value_expression: true
       initial_value: |
         from django.utils.html import format_html
-        identifier = user.attributes.get("crystal_invited_username") or user.email
+        alias = user.attributes.get("crystal_invited_username")
         return format_html(
             '<label for="crystal-password-account">Sign in as</label>'
             '<input id="crystal-password-account" class="pf-c-form-control" '
-            'type="text" name="username" autocomplete="username" readonly value="{}">',
-            identifier,
+            'type="{}" name="username" autocomplete="username" readonly value="{}">',
+            "text" if alias else "email", alias or user.email,
         )
+  - model: authentik_stages_prompt.promptstage
+    id: password-profile
+    identifiers: {name: crystal-admin-password-profile}
+    attrs:
+      fields: [!KeyOf password-display-name]
   - model: authentik_stages_prompt.promptstage
     id: credentials
     identifiers: {name: crystal-admin-verified-credentials}
@@ -103,7 +120,6 @@ entries:
       validation_policies: [!KeyOf complete]
       fields:
         - !KeyOf password-account
-        - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-name]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password]]
         - !Find [authentik_stages_prompt.prompt, [name, crystal-bridge-invitation-password-repeat]]
   - model: authentik_stages_email.emailstage
@@ -144,6 +160,8 @@ entries:
     identifiers: {target: !KeyOf join, order: 30}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf join, stage: !KeyOf verify, order: 40}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf join, stage: !KeyOf password-profile, order: 44}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf join, stage: !KeyOf credentials, order: 45}
   - model: authentik_flows.flowstagebinding
@@ -187,6 +205,8 @@ entries:
     identifiers: {target: !KeyOf registration, order: 20}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf registration, stage: !KeyOf verify, order: 30}
+  - model: authentik_flows.flowstagebinding
+    identifiers: {target: !KeyOf registration, stage: !KeyOf password-profile, order: 39}
   - model: authentik_flows.flowstagebinding
     identifiers: {target: !KeyOf registration, stage: !KeyOf credentials, order: 40}
   - model: authentik_flows.flowstagebinding
