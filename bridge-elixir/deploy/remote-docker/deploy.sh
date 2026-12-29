@@ -7,7 +7,8 @@ Deploy the Bridge service to a remote single-node Docker host.
 
 npm run deploy:bridge builds and redeploys the bridge.
 npm run deploy:authentik updates the configured base or portal-enabled profile.
-Both load ~/.config/crystal-lattice/bridge-deploy.env (or XDG_CONFIG_HOME).
+The package entry points load their own <component>-deploy.env in
+~/.config/crystal-lattice (or CRYSTAL_LATTICE_CONFIG_DIR).
 Direct invocations can also supply settings through the environment.
 
 Required environment:

@@ -18,21 +18,43 @@ project name and a private Compose override with absolute data paths. Start
 PostgreSQL and both Authentik services, then the bridge; wait for public OIDC
 discovery before logging in.
 
-Set up the deployment settings once per user, shared by every checkout:
+Set up a shared target once per user:
 
 ```bash
 mkdir -p ~/.config/crystal-lattice
 cp bridge-elixir/deploy/remote-docker/configured.env.example \
-  ~/.config/crystal-lattice/bridge-deploy.env
-chmod 600 ~/.config/crystal-lattice/bridge-deploy.env
+  ~/.config/crystal-lattice/bridge-target.env
+chmod 600 ~/.config/crystal-lattice/bridge-target.env
 ```
 
-When `XDG_CONFIG_HOME` is set, use its `crystal-lattice/` directory instead.
+Each package entry point loads its own file from that directory:
+
+| Command | File |
+|---|---|
+| `deploy:bridge` | `bridge-deploy.env` |
+| `deploy:authentik` | `authentik-deploy.env` |
+| `deploy:portal` | `portal-deploy.env` |
+
+Create the files for the commands you use. Each can include the shared target:
+
+```bash
+. "$HOME/.config/crystal-lattice/bridge-target.env"
+```
+
+Use `CRYSTAL_LATTICE_CONFIG_DIR` to select another configuration directory,
+following the release commands' convention. Files contain assignments, optional
+`export`, and `. file` or `source file` includes. Values can use `$NAME` and
+`${NAME}`. These are configuration files, not executable Bash scripts: functions
+and command substitution are not executed. Keep them protected with mode `0600`.
+Existing non-empty environment values win; no manual `source` step is needed.
+A missing optional file is acceptable when the required values are exported.
+
 Choose `BRIDGE_AUTHENTIK_PROFILE=base` for a standalone issuer or `portal` for
 an installation with the account portal. The portal profile also needs
-`BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE`. All three commands load this
-trusted Bash file automatically. It can contain settings directly or source
-a private target file using an absolute path; no private repository is required.
+`BRIDGE_ADMIN_URL` and `BRIDGE_ADMIN_IMAGE`. Shared settings may include an
+assignment-only private target file using an absolute path. Public tools do
+not require a private repository. Root entry points use Python 3.10+; environment
+loading uses its standard library and needs no virtual environment.
 
 Use `-- --config /path/to/another.env` to choose another target. Use
 `-- --sha <commit>` to deploy a committed revision to a prepared project.
@@ -206,8 +228,8 @@ both sources in Authentik and restore a compatible profile from backup.
 
 Use this command on a prepared host with both Authentik services running and
 the bundled `deploy/authentik/blueprints` directory mounted at
-`/blueprints/custom`. The same `~/.config/crystal-lattice/bridge-deploy.env` works without an
-additional administrator token. The SSH user needs access to Compose and
+`/blueprints/custom`. The shared target settings work without an additional
+administrator token. The SSH user needs access to Compose and
 permission to create a backup beside the source directory. Use Bash on the
 host, `tar` on both machines, `shasum` locally and `sha512sum` on the host.
 

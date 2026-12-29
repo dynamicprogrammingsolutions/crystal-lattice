@@ -109,16 +109,20 @@ bridge-connectivity specification for the maintained cross-package contract.
 
 - `deploy/remote-docker/`
   - Reusable single-node remote Docker deployment.
-  - Root `npm run deploy:bridge`, `deploy:authentik` and `deploy:portal` load
-    `${XDG_CONFIG_HOME:-$HOME/.config}/crystal-lattice/bridge-deploy.env`.
-    `deploy:authentik` applies the explicit `base` or `portal` identity profile.
-    `deploy:portal` updates the prepared portal image. Use `-- --sha COMMIT`
-    for the reviewed revision and `-- --check` to inspect settings locally.
-  - See `docs/remote-docker-deployment.md` for setup and command scope.
-    Operators with the private repository should also read `internal/OPERATIONS.md`
-    from their main checkout. Public tools do not require that repository.
-  - Keep deployment targets out of `.crystal` and never infer host values from
-    another worktree. Root `deploy:cloud` similarly uses user `cloud-deploy.env`.
+  - Root `deploy:bridge`, `deploy:authentik` and `deploy:portal` call
+    `deploy_bridge.py`, `deploy_authentik.py` and `deploy_portal.py` here.
+    Each reads its own `<component>-deploy.env` in `~/.config/crystal-lattice/`
+    (or `CRYSTAL_LATTICE_CONFIG_DIR`) using the shared release environment loader.
+    Files can include shared target assignments. Existing exports win; do not
+    execute a private Bash target script through the configuration parser.
+  - `deploy:authentik` applies the explicit `base` or `portal` profile;
+    `deploy:portal` uses the prepared image. Use `-- --sha COMMIT` for a reviewed
+    revision or `-- --check` to inspect settings locally without deployment.
+    See `docs/remote-docker-deployment.md` for setup and scopes.
+  - Operators with the private repository should also read `internal/OPERATIONS.md`
+    from their main checkout. Public tools do not require it. Keep targets out of
+    `.crystal`. Root `deploy:cloud` similarly uses its own package entry point
+    and `cloud-deploy.env`.
   - Preserves an explicit Compose project identity and validates both origin
     and public HTTP v1 capability endpoints.
 

@@ -17,7 +17,17 @@ ROOT = Path(__file__).resolve().parents[1]
 def checkout(tmp_path):
     repo = tmp_path / "checkout"
     (repo / "scripts").mkdir(parents=True)
-    shutil.copyfile(ROOT / "scripts/deploy.sh", repo / "scripts/deploy.sh")
+    for name in ("release_environment.py", "deployment_environment.py"):
+        shutil.copyfile(ROOT / "scripts" / name, repo / "scripts" / name)
+    for path in (
+        "bridge-elixir/deploy/remote-docker/deploy_bridge.py",
+        "bridge-elixir/deploy/remote-docker/deploy_authentik.py",
+        "bridge-elixir/deploy/remote-docker/deploy_portal.py",
+        "cloud-orchestrator/deploy/remote-docker/deploy.py",
+    ):
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, target)
     scripts = json.loads((ROOT / "package.json").read_text())["scripts"]
     (repo / "package.json").write_text(json.dumps({"scripts": scripts}))
     for path, label in [
@@ -55,7 +65,7 @@ def checkout(tmp_path):
     env = {
         **os.environ,
         "HOME": str(tmp_path / "home"),
-        "XDG_CONFIG_HOME": "",
+        "CRYSTAL_LATTICE_CONFIG_DIR": "",
         "COMMAND_LOG": str(tmp_path / "commands.jsonl"),
     }
     values = {
@@ -69,13 +79,25 @@ def checkout(tmp_path):
         "BRIDGE_AUTHENTIK_PROFILE": "base",
     }
 
+    for name in list(env):
+        if name.startswith(("BRIDGE_", "CLOUD_ORCHESTRATOR_")):
+            env.pop(name)
+
     def settings(path=None, **extra):
-        path = path or Path(env["HOME"]) / ".config/crystal-lattice/bridge-deploy.env"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        base = Path(
+            env.get("CRYSTAL_LATTICE_CONFIG_DIR")
+            or Path(env["HOME"]) / ".config/crystal-lattice"
+        )
+        file = path or base / "bridge-target.env"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(
             "".join(f"{k}={shlex.quote(v)}\n" for k, v in {**values, **extra}.items())
         )
-        return path
+        if path is None:
+            for program in ("bridge", "authentik", "portal"):
+                (base / (program + "-deploy.env")).write_text(f'. "{file}"\n')
+            return base / "bridge-deploy.env"
+        return file
 
     def run(component="bridge", args=(), worktree=None):
         return subprocess.run(
@@ -126,10 +148,10 @@ def test_portal_dispatch_and_explicit_configuration(checkout, tmp_path):
     assert commands()[0][:2] == ["portal", ["up"]]
 
 
-def test_xdg_configuration_shared_by_real_worktrees(checkout, tmp_path):
+def test_config_directory_shared_by_real_worktrees(checkout, tmp_path):
     repo, env, settings, run, commands = checkout
-    env["XDG_CONFIG_HOME"] = str(tmp_path / "user settings")
-    settings(Path(env["XDG_CONFIG_HOME"]) / "crystal-lattice/bridge-deploy.env")
+    env["CRYSTAL_LATTICE_CONFIG_DIR"] = str(tmp_path / "user settings")
+    settings()
     second = tmp_path / "second worktree"
     subprocess.run(
         ["git", "-C", str(repo), "worktree", "add", "--detach", str(second)],
@@ -143,19 +165,19 @@ def test_xdg_configuration_shared_by_real_worktrees(checkout, tmp_path):
     assert [row[0] for row in commands()] == ["base", "base"]
 
 
-def test_never_falls_back_to_checkout_or_inherited_target(checkout):
+def test_no_checkout_fallback_and_explicit_environment_wins(checkout):
     repo, env, settings, run, commands = checkout
     settings(repo / ".crystal/bridge-deploy.env")
-    env["BRIDGE_REMOTE"] = "inherited-host"
     result = run()
     assert result.returncode == 2
-    assert "Missing deployment configuration:" in result.stderr
+    assert "BRIDGE_REMOTE" in result.stderr
     assert commands() == []
-    settings(BRIDGE_REMOTE="")
+    settings(BRIDGE_REMOTE="file-host")
+    env["BRIDGE_REMOTE"] = "explicit-host"
     result = run()
-    assert result.returncode == 2
-    assert "Set BRIDGE_REMOTE" in result.stderr
-    assert commands() == []
+    assert result.returncode == 0, result.stderr
+    assert "Target: explicit-host" in result.stdout
+    assert len(commands()) == 1
 
 
 def test_target_file_can_source_private_values_and_check_is_local(checkout, tmp_path):
@@ -227,3 +249,52 @@ def test_invalid_profile_cannot_deploy_a_partial_identity(checkout):
     assert result.returncode == 2
     assert "must be base or portal" in result.stderr
     assert commands() == []
+
+
+def test_configuration_cannot_execute_shell_commands(checkout, tmp_path):
+    _, _, settings, run, commands = checkout
+    file = settings()
+    marker = tmp_path / "must-not-be-created"
+    file.write_text(f"touch {marker}\n")
+    result = run(args=("--check",))
+    assert result.returncode == 2
+    assert "neither an assignment nor an included file" in result.stderr
+    assert not marker.exists()
+    assert commands() == []
+
+
+def test_explicit_missing_file_does_not_use_exported_target(checkout, tmp_path):
+    _, env, _, run, commands = checkout
+    env["BRIDGE_REMOTE"] = "exported-host"
+    env["BRIDGE_PUBLIC_URL"] = "https://bridge.example.invalid"
+    result = run(args=("--config", str(tmp_path / "missing.env")))
+    assert result.returncode == 2
+    assert "Missing deployment configuration" in result.stderr
+    assert commands() == []
+
+
+def test_workflow_can_supply_complete_environment_without_a_file(checkout):
+    _, env, _, run, commands = checkout
+    env.update(
+        {
+            "BRIDGE_REMOTE": "workflow-host",
+            "BRIDGE_PUBLIC_URL": "https://bridge.example.invalid",
+            "BRIDGE_REMOTE_DIR": "/home/fixture/source",
+            "BRIDGE_REMOTE_ENV_FILE": "/home/fixture/private.env",
+            "BRIDGE_COMPOSE_PROJECT": "fixture",
+        }
+    )
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert "Target: workflow-host" in result.stdout
+    assert commands()[0][:2] == ["base", []]
+
+
+def test_empty_export_is_filled_from_configuration(checkout):
+    _, env, settings, run, commands = checkout
+    settings(BRIDGE_REMOTE="file-host")
+    env["BRIDGE_REMOTE"] = ""
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert "Target: file-host" in result.stdout
+    assert len(commands()) == 1

@@ -11,14 +11,18 @@ Required:
 - a stable public URL that reaches the orchestrator HTTP port through HTTPS or a trusted reverse proxy
 
 From the repository root, create a protected
-`${XDG_CONFIG_HOME:-$HOME/.config}/crystal-lattice/cloud-deploy.env` Bash file:
+`~/.config/crystal-lattice/cloud-deploy.env` assignment/include file:
 
 ```bash
 export CLOUD_ORCHESTRATOR_REMOTE=deploy@example-host
 export CLOUD_ORCHESTRATOR_PUBLIC_URL=https://cloud.example.com
 ```
 
-Then use `npm run deploy:cloud`. Every worktree loads the same file. Add
+Then use `npm run deploy:cloud`. It calls this package's `deploy.py`; every
+worktree loads the same file using the shared release environment loader.
+`CRYSTAL_LATTICE_CONFIG_DIR` overrides the directory. Existing exports win.
+The file can include shared assignments with `. file`; it cannot execute Bash.
+ Add
 `-- --config FILE` for another target or `-- --check` to validate local settings
 without contacting the host. This deployment uses the current checkout; it does
 not support `--sha`. The underlying script still accepts explicit environment

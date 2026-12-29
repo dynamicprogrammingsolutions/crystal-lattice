@@ -1964,9 +1964,9 @@ in the implementation order govern any new actions outside the recorded scope.
 - [x] **12.7 · Reordered-form experiment.** Implemented and tested adjacent fields locally. Preserved as investigation evidence; superseded by the selected two-page flow.
 - [x] **12.7 · Human test · Local iPhone comparison.** Owner confirmed Safari worked and Chrome misfilled Display name in A and Alias. Selected B with display name on its own page.
 - [x] **12.7 · Registration follow-up implementation.** Separate display name from credentials, including provider cancellation/password fallback, and run existing integration coverage.
-- [ ] **12.7 · Registration follow-up merges.** Commit, merge into develop and main using local worktrees, push and verify CI.
-- [ ] **12.7 · Required approval · identity deployment.** Present the exact hosted activation command and obtain confirmation after preparing the backup.
-- [ ] **12.7 · Publish the accepted correction.** Apply the reviewed identity profile and verify the hosted form and services.
+- [x] **12.7 · Registration follow-up merges.** Committed and pushed `de06b42f1` on main and merge `7991ab2a6` on develop. Public CI passed on both (runs `52574679028` and `52574680054`).
+- [x] **12.7 · Required approval · identity deployment.** Owner confirmed the exact pinned npm command after backup and CI verification on December 29, 2026.
+- [x] **12.7 · Publish the accepted correction.** Applied `de06b42f1`; verified profile hashes, deployed stages, issuer discovery, signing keys, portal routes and service health.
 - [x] **12.7 · Release branches.** Pushed `2413798fe` to `develop` and `main`. Public CI passed on both.
 - [x] **12.7 · Initial identity update.** Applied `2413798fe` and verified the hosted form.
 - [ ] **12.7 · Human test · iPhone Safari and Chrome.** On the deployed two-page flow, enter display name, save the password with the correct identifier, sign in with AutoFill and verify that the display name was preserved.
@@ -5180,3 +5180,41 @@ and updates the selected base or portal-enabled identity profile. This change
 needs no CLI/Manage release, mobile/desktop rebuild or bridge runtime update.
 Commit/merge and CI verification precede the separately confirmed hosted
 activation. The real Safari/Chrome save-and-AutoFill check remains open.
+
+### Step 12.7 · Ready for hosted activation
+
+Code commits `65aaacd55` (deployment entry points) and `de06b42f1` (separate
+registration pages) are on main. Develop includes them through merge
+`7991ab2a6`. Public CI passed all four jobs for both pushed revisions:
+main run `52574679028` and develop run `52574680054`. The merged commands
+resolved the same user-level configuration from both public worktrees.
+Hosted preflight and the protected backup passed. No identity settings have
+been activated yet. Next, obtain confirmation for
+`npm run deploy:authentik -- --sha de06b42f12b917ad1aa9bdef0a4013b6c94e3ff3`,
+then deploy, inspect the hosted pages and request the remaining Safari/Chrome
+acceptance. Keep the existing portal image for this identity-only update.
+
+### Step 12.7 · Hosted registration update · December 29, 2026
+
+After owner confirmation, ran
+`npm run deploy:authentik -- --sha de06b42f12b917ad1aa9bdef0a4013b6c94e3ff3`.
+The base blueprints were unchanged; the managed enrollment/provider profile
+was applied successfully. Both Authentik services were recreated and became
+healthy. Before/after IDs confirm that the bridge, portal and PostgreSQL
+containers and images stayed unchanged.
+
+The active revision and SHA-256 digests of enrollment, completion policy and
+provider-recovery code match the reviewed commit. Read-only hosted checks
+confirmed the separate profile page, the credentials-only fields, both flow
+binding orders, email/assigned-username hints, and enabled Apple/Google sources.
+Public health, portal metadata, OIDC discovery and signing keys passed, as did
+the anonymous portal/login/registration routes. These checks do not claim a
+Safari Passwords result; the owner's browser acceptance remains open.
+
+For that acceptance, start fresh registration or use a new invitation. Choose
+password, enter a distinctive display name on the profile page, and confirm the
+next page contains only Sign in as, Password and Confirm password. Generate and
+save a password, then use AutoFill on sign-in and verify the saved identifier
+and retained display name. Check iPhone Safari and Chrome with fresh accounts
+or invitations as needed. If open registration requires approval, approve the
+request before testing bridge access. No app reinstallation is required.
