@@ -25,6 +25,28 @@ Current source/native website captures may include newer product changes.
 They do not establish the contents of a previously published DMG; validate a
 fresh signed candidate before publishing those changes.
 
+## The version
+
+The version is declared in one place: the Fastfile's
+`DEFAULT_MARKETING_VERSION`, which the release lane builds with unless
+`MACOS_MARKETING_VERSION` is given. The Xcode project's `MARKETING_VERSION`
+(a developer's own build in Xcode) and the README's example path follow it.
+From 0.2.7 (2026-12-29) it is the other products' number; before, the
+application counted on its own (0.9.0 was the last published one).
+
+Bump it with one script, from the repository root:
+
+```bash
+npm run desktop:release:version            # 0.2.7 -> 0.2.8
+npm run desktop:release:version -- 0.3.0   # a version given
+```
+
+The script checks the place against its carriers first: one that says
+another version stops it before anything is written. The build number is
+not the script's: the lane takes `MACOS_BUILD_NUMBER` when given, else the
+workflow run's number on GitHub, else 1 — it is not declared by the commit
+yet, which the release-by-commit task records for this package.
+
 ## Local review DMG
 
 From the repository root, build an installable review DMG with:

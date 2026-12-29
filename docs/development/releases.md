@@ -11,11 +11,11 @@ Run every command from the repository root.
 
 ## The three steps
 
-| Step      | What it does                                                                                                                                                                                                                                                                                                                                                                             | What can go wrong                                                                            |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Step      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                    | What can go wrong                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `plan`    | Looks, and changes nothing. For a commit: the version it declares, every form its release needs and where each is built, what the store holds, and whether the commit can be released now. It names what is missing and what would stop the release: a form or the tests not in the store, a tag that names another commit, a version already published, a machine that does not answer, a commit that is not on the origin when GitHub is to build part of it. | Nothing: it is safe to run at any time.                                                      |
-| `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for) — one after another, or together when the preset says `parallel` (GitHub first and last). Each form is checked on the system it was built for and stored with its record.                                                                                                                                    | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
-| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's two release documents are published to the download domain. Nothing is built.                                                                                      | A failed run can be repeated: a file already published with the same bytes is left as it is. |
+| `build`   | Makes the forms the store lacks, where the release preset says: on this machine, on a machine over SSH, in a container, or on GitHub (which it starts and waits for) — one after another, or together when the preset says `parallel` (GitHub first and last). Each form is checked on the system it was built for and stored with its record.                                                                                                                  | A machine that is off, a tool this machine lacks. `plan` says so before.                     |
+| `publish` | The deliberate act. It requires the store to be complete, pushes the version tag, and the tag starts the release: the stored files are verified, given the GitHub Release, published to the download domain, checked from outside, and the website's two release documents are published to the download domain. Nothing is built.                                                                                                                              | A failed run can be repeated: a file already published with the same bytes is left as it is. |
 
 `current` is a switch of its own: a release normally makes its version the
 current one; it can leave the current version alone, and a published
@@ -122,16 +122,20 @@ Open **Tasks: Run Task** and filter for `Release:`.
 The desktop application is not on the pattern yet: its workflow starts by
 hand on `main`, a first run builds, signs and notarizes a candidate, and a
 second run publishes that candidate by its run id. Its build number is not
-declared by the commit. What the pattern lacks for it is recorded in
+declared by the commit. Its version is: in one place, the lane's
+`DEFAULT_MARKETING_VERSION`, which the Xcode project follows, bumped by one
+script like the other products (0.2.7 since 2026-12-29, the other products'
+number). What the pattern lacks for it is recorded in
 `tasks/20261224-release-builds-by-commit.md`.
 
 These commands do not publish a download:
 
-| Purpose                                    | Command                                                   | VS Code task                                               |
-| ------------------------------------------ | --------------------------------------------------------- | ---------------------------------------------------------- |
-| Run the desktop release verification lane  | `npm run desktop:macos:release:verify`                    | `Release: Desktop: Verify Locally`                         |
-| Build an unsigned universal archive        | `npm run desktop:macos:release:build`                     | `Release: Desktop: Build Unsigned Universal Archive`       |
-| Build a signed, notarized, and stapled DMG | `MACOS_BUILD_NUMBER=<number> npm run desktop:macos:build` | `Release: Desktop: Build Signed and Notarized DMG Locally` |
+| Purpose                                                   | Command                                                   | VS Code task                                               |
+| --------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
+| Bump the version (`0.2.7` -> `0.2.8`, or a version given) | `npm run desktop:release:version`                         | `Release: Desktop: Bump Patch Version`                     |
+| Run the desktop release verification lane                 | `npm run desktop:macos:release:verify`                    | `Release: Desktop: Verify Locally`                         |
+| Build an unsigned universal archive                       | `npm run desktop:macos:release:build`                     | `Release: Desktop: Build Unsigned Universal Archive`       |
+| Build a signed, notarized, and stapled DMG                | `MACOS_BUILD_NUMBER=<number> npm run desktop:macos:build` | `Release: Desktop: Build Signed and Notarized DMG Locally` |
 
 The official path is two-stage: a candidate build, then its publication.
 

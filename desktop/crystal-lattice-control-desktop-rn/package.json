@@ -31,7 +31,8 @@
     "ruby:check": "node scripts/run_bundled_ruby_command.js --check",
     "pod-install": "node scripts/run_bundled_ruby_command.js pod install --project-directory=macos",
     "release:verify": "node scripts/run_bundled_ruby_command.js fastlane mac verify",
-    "release:build": "node scripts/run_bundled_ruby_command.js fastlane mac build"
+    "release:build": "node scripts/run_bundled_ruby_command.js fastlane mac build",
+    "release:version": "python scripts/bump_version.py"
   },
   "dependencies": {
     "@crystal-lattice/frontend-rn-components": "file:../../packages/frontend-rn-components",

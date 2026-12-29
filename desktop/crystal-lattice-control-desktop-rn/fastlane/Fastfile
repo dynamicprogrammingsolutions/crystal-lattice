@@ -26,7 +26,7 @@ APP_IDENTIFIER = ENV.fetch(
 )
 APPLE_TEAM_ID = ENV.fetch("APPLE_TEAM_ID", "73Q43R2PD4")
 PRODUCT_NAME = "Crystal Lattice Desktop"
-DEFAULT_MARKETING_VERSION = "0.9.0"
+DEFAULT_MARKETING_VERSION = "0.2.7"
 OUTPUT_DIRECTORY = File.join(APP_ROOT, "build/macos-release")
 ARCHIVE_PATH = File.join(OUTPUT_DIRECTORY, "CrystalLatticeDesktop.xcarchive")
 APP_PATH = File.join(

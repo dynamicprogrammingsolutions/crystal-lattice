@@ -1155,6 +1155,9 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
         scripts["manage:release:version"]
         == "python desktop/crystal-lattice-manage/scripts/bump_version.py"
     )
+    assert scripts["desktop:release:version"] == (
+        "python desktop/crystal-lattice-control-desktop-rn/scripts/bump_version.py"
+    )
     for gone in (
         "release:cli",
         "release:cli:plan",
@@ -1171,6 +1174,9 @@ def test_root_package_json_exposes_the_release_commands_of_both_products() -> No
     }
     assert tasks["Release: Manage: Bump Patch Version"]["script"] == (
         "manage:release:version"
+    )
+    assert tasks["Release: Desktop: Bump Patch Version"]["script"] == (
+        "desktop:release:version"
     )
     for product, title in (("cli", "CLI"), ("manage", "Manage")):
         for step, name in (

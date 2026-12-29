@@ -1728,6 +1728,38 @@ environment (Q-70-3, stage 11 of the first plan); the `production-sites`
 approval of this stage's pages; the user's review of the specifications,
 which they said may bring changes.
 
+- **2026-12-29, the morning — the desktop app's number, and the installers
+  named.** *D-76-1 — The desktop application's version is the other
+  products' number: 0.2.7.* "I would like the Crystal Lattice Desktop to
+  have the same version number (0.2.7)." Its version is in one place now,
+  the lane's `DEFAULT_MARKETING_VERSION`, which the Xcode project follows
+  and the README's example names; `npm run desktop:release:version` bumps
+  it (patch, or a version given) after checking the carriers
+  (`test_desktop_bump_version.py`, 4 tests; the editor task
+  `Release: Desktop: Bump Patch Version`). It was 0.9.0, the last
+  published one (build 4); nothing compares the two — the application has
+  no updater — and the next release is `0.2.7 (1)`. Q-75-2's other part
+  stays open: the build number is not declared by the commit, and the
+  application inside the image is not stapled on its own. The lane's
+  verification passes with 0.2.7 (`desktop:macos:release:verify`).
+  **Q-75-1, said plainly:** the tool's Windows installers are the
+  `setup.exe` forms of the tool — its released archive and `install.ps1`
+  wrapped by NSIS (`build_cli_installer`), published under the tool's
+  prefix with `--kind cli`; the download page promises them ("a Windows
+  installer … to inspect it, place it yourself") and its test requires
+  two; since 0.2.6 of the application no release builds that form, and
+  the live page lists no Windows entry in the tool's manual download.
+  *Recommendation:* the tool's release builds the form on its Windows
+  targets (the machine, GitHub) and publishes it with its archives. Found
+  by hand: the form's result is filed under the tool's version while the
+  machine build fetches under the application's — they coincide tonight
+  only by luck — one more reason for the tool's release to own it.
+  Documentation made true: Manage's install page (the macOS application is
+  signed and notarized; Windows still SmartScreen), the publisher's README
+  (the installers: built by no release today), the release guide (the
+  desktop app's version and command), the desktop release page ("The
+  version").
+
 ## Execution plan: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
 
 Status: Approved (the user, 2026-12-28: "Build the tool's container
