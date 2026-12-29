@@ -176,6 +176,19 @@ The first release through the new path is the tool's 0.2.5.
   the website current. Not published: the tool's Windows installers, which
   no release builds (Q-75-1).
 
+- [~] **RBC-126 — Both Windows ways to install the tool are offered, and
+  both made when the tool is released**: the one-line PowerShell installer
+  and a `setup.exe` per Windows target (`crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`),
+  built by the tool's own build on the host that built the archive, stored,
+  published with the archives (domain and GitHub Release), and listed in the
+  website's document; the application's build no longer knows the form
+  (the user, 2026-12-29; Q-75-1 closed).
+- [x] **RBC-127 — The website's document for the desktop app is published
+  by the desktop release and fetched by the website's build, like the other
+  two** (the user's question of 2026-12-29: "didn't we agree that the data
+  is fetched at build time from AWS?"): written by the desktop publisher
+  from the release's metadata, fetched strictly with the others.
+
 ## Open requirement questions
 
 - **Q-70-1 — Which commit becomes 0.2.5?** *Answered 2026-12-24 (the
@@ -1566,6 +1579,20 @@ stays).
   `~/.config/crystal-lattice/`; a release on this Mac needs the key only —
   no match repository where the keychain holds the certificate. *User,
   2026-12-28.*
+- **D-77-1 — The tool's Windows installers are the tool's release's own.**
+  "For the CLI both PowerShell one-liner and the setup.exe should be
+  available, and built when we release the CLI. I don't really understand
+  how they would be owned by the manage app." So: the installer sources
+  moved from the management application's package into the tool's
+  (`application/python/scripts/windows-installer/`), its build compiles the
+  installer beside each Windows archive, its store keeps it, its release
+  publishes it, and the application lost the `cli` form and its `--kind
+  cli` publication. Closes Q-75-1. *User, 2026-12-29.*
+- **D-77-2 — The user runs the releases; the agent names what is due and
+  hands over the commands.** "I want to run release myself instead of you
+  running, that you would run anyway because something was updated." No
+  release is run by the agent from 2026-12-29 without being asked. *User,
+  2026-12-29.*
 - **D-75-2 — The environments that share nothing build together, as a
   preset's `parallel` says; both default presets say so.** "Did you update
   the build script to build things in parallel (at least what consumes
@@ -1759,6 +1786,50 @@ which they said may bring changes.
   (the installers: built by no release today), the release guide (the
   desktop app's version and command), the desktop release page ("The
   version").
+
+- **2026-12-29 — the installers became the tool's own (RBC-126), and the
+  website's desktop document follows the others (RBC-127).**
+  - *Moved:* `cli-installer.nsi`, `uninstall-cli.ps1`, `run-script-with-log.ps1`
+    and an icon from the management application's `scripts/` to
+    `application/python/scripts/windows-installer/`;
+    `windows_installer.py` compiles the installer from an archive with the
+    commit's own sources and checks the result is a Windows program.
+    `release_cli.py build` calls it for a Windows target right after the
+    archive (one more step), the record names the installer, `build_store`
+    verifies and keeps it and calls a Windows target without one "stored
+    without its installer" (not releaseable), `publish` gives the GitHub
+    Release eight files, `publish-assets.sh` puts eight on the domain
+    (`--current-only` still reads the six: `latest.txt` names no
+    installer), the smoke's `--installers` expects them, and the website's
+    tool document takes them from the store's records.
+  - *Removed from the application:* the `cli` form, `build_cli_installer`,
+    `find_makensis`, the publisher's `--kind cli` and the installers'
+    metadata (`crystal-lattice-cli-v<version>-windows-installers.json`), the
+    smoke's kind; its publisher's offline checks went from 46 to 39.
+  - *Proven:* the real compiler (NSIS 3.13, Homebrew) on this Mac compiled
+    the installer from the real 0.2.5 Windows archive with the moved
+    sources: 93,922,952 bytes — the size of the installer published for
+    0.2.5, to the byte of `Content-Length`. Not yet proven: a build on
+    GitHub's Windows runner and on the machine (NSIS is preinstalled on the
+    runner; the machine has Tauri's copy, and its setup script now installs
+    NSIS 3.11) — the first release carries that proof, and it is the
+    user's to run (D-77-2).
+  - *The website's desktop document:* `write-website-release.py` writes it
+    from `release-metadata.json`; `publish-assets.sh` publishes it with the
+    download and says `changed` or `same`; the desktop workflow reads its
+    version from the lane and from the verified candidate (it had `0.9.0`
+    written four times — wrong since the desktop app took 0.2.7), starts
+    the website's deployment when the document changed (`actions: write`,
+    entered in the workflow checker); `fetch-releases.mjs` fetches three.
+    The document for the released 0.9.0 (4) was written from the domain's
+    own metadata and published by hand: it equals the committed file line
+    for line. The committed fallback copies stay as they are (the tool's
+    keeps 0.2.5 with its two installers until a release carries them again).
+  - *Tests:* `test_windows_installer.py` (7), `test_desktop_website_release.py`
+    (5), the store's two, the build's two, the publisher's and workflow's
+    assertions, the landing page's fetch tests (5); the application suite
+    1,190 passed (two failures were this worktree's stale editable install,
+    0.2.5 against 0.2.7 — reinstalled, passing).
 
 ## Execution plan: the container as a template, the website through the domain, both macOS applications notarized, the environments together (RBC-120 to RBC-125)
 
