@@ -176,13 +176,20 @@ The first release through the new path is the tool's 0.2.5.
   the website current. Not published: the tool's Windows installers, which
   no release builds (Q-75-1).
 
-- [~] **RBC-126 — Both Windows ways to install the tool are offered, and
+- [x] **RBC-126 — Both Windows ways to install the tool are offered, and
   both made when the tool is released**: the one-line PowerShell installer
   and a `setup.exe` per Windows target (`crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`),
   built by the tool's own build on the host that built the archive, stored,
   published with the archives (domain and GitHub Release), and listed in the
   website's document; the application's build no longer knows the form
-  (the user, 2026-12-29; Q-75-1 closed).
+  (the user, 2026-12-29; Q-75-1 closed). **Proven by the release of
+  0.2.7-2 (2026-12-29):** both installers built — the x64 one on GitHub's
+  runner (which needed `choco install nsis`), the arm64 one on the machine
+  (which needed NSIS installed) — stored, published on the domain and the
+  GitHub Release, listed in `website-release.yaml` and on the production
+  download page, their presence checked by the workflow's smoke
+  (`--installers`). A real install on Windows is the user's to try (the
+  machine was left with no installation).
 - [x] **RBC-127 — The website's document for the desktop app is published
   by the desktop release and fetched by the website's build, like the other
   two** (the user's question of 2026-12-29: "didn't we agree that the data
@@ -963,6 +970,75 @@ The first release through the new path is the tool's 0.2.5.
   Tauri copy; no choco there) — its setup script installs it, or the one
   download it makes; the user's go-ahead asked for.
 
+- **2026-12-29/30, night — 0.2.7-2 released (the user asked me to run it,
+  correct what failed, finish the release and see it on the website).**
+  - NSIS 3.11 installed on the machine with the user's go-ahead (its
+    session is elevated; the setup script's own download via `curl.exe`;
+    `Invoke-WebRequest` from SourceForge returns an HTML page — the
+    script's comment already knew).
+  - The user's second build (run 52616829517): GitHub's three succeeded
+    (the NSIS step works); the machine lane stopped at once with "No route
+    to host". Nothing on either side: the VM cannot sleep (no sleep state,
+    no event), its adapter was up, no SSH connection reached it, and it
+    answered minutes later. The lane had given up after 15 s. Now it waits
+    up to two minutes for the machine before it prepares anything and again
+    before it fetches (CLIREL-045, `3ae30dd96`). The machine lane then
+    built windows-arm64 alone in 18 min and stored both forms.
+  - A build's runtime was registered in the user's registry on the machine
+    (`py -0p` named a Python under the build's workspace): `uv python
+    install --no-registry` on Windows (`dec0e8d8b`); the stale key removed.
+  - The first publish (`a6346a1b1`, `0.2.7+2`, run 52625233027) failed its
+    verification: **the download domain answers 403 for a `+` in a URL**
+    (the object is there under `%2B`), while `latest.txt` already named
+    `+2` — the one-line installers were broken for a moment. `current
+    --version 0.2.7` made the last good release current again at once.
+    D-78-1's fallback applied: `BUILD_SEPARATOR = "-"`, the declared
+    version `0.2.7-2`, docs and tests (`ef17ec720`); a package's metadata
+    spells it `0.2.7.post2`, which `--version` prints (a fact, documented;
+    semver reads `-2` as a pre-release — for Manage's and the desktop's
+    tasks to weigh). The doc sync of `bump_version.py` keeps a version
+    only before `-<digits>` (an archive name `v9.8.7-darwin-arm64` must
+    still be replaced).
+  - All six targets of `ef17ec720` built and stored in 15 min — the first
+    run of the three lanes together without a failure (GitHub 10, local
+    11, machine 15). Released by its tag; three runs followed before the
+    website's document was published, each fixing one real defect of the
+    new `site` step, which had never run in a real release:
+    1. "names no current version" — a swallowed read; the read is tried
+       three times and the error is carried (`702a6bd44`, `3abd3f9e9`).
+    2. The cause: `download_base_url` returned the *domain* by default and
+       the *tool's base* in a workflow, and `current_version_at` appended
+       `/crystal-lattice-cli/latest.txt` — the workflow read
+       `/crystal-lattice-cli/crystal-lattice-cli/latest.txt`. The base is
+       the tool's everywhere (`0c342e00a`); Manage's `release.py` had the
+       same two readings under `MANAGE_DOWNLOADS_BASE_URL`, fixed likewise.
+    3. `publish-website-release.sh` got `--base-url "$cli_BASE_URL"` (and
+       Manage's `$manage_BASE_URL`), a variable nothing sets — the usage
+       error. Both workflows fixed, and a test reads the four build and
+       release workflows for any variable a step names that nothing sets
+       (`8fe1e0a0e`).
+  - The release of 0.2.7-2 then completed (run 52692288652): the store
+    published (six archives, two installers), `latest.txt`, the GitHub
+    Release, the verification from outside, `website-release.yaml`
+    (`version: 0.2.7-2`, `buildNumber: 2`, 8 files), and the website's
+    deployment (run 52692501048) deployed the download page, which lists
+    the installers. `npm run cli:release:verify -- --version 0.2.7-2`
+    passed here: six archives, the Bash installer installing from the
+    domain.
+  - The `+2` publication withdrawn: its eight objects on the domain
+    deleted and invalidated, its GitHub Release and tag removed. What was
+    published for 0.2.7 before remains.
+  - The machine after the release: NSIS present; no installation of any
+    kind (no uninstall key, nothing under `.local\opt` or `.local\bin`,
+    no command on PATH, no service, task, shortcut or registry entry of
+    ours); the user's own `~/.crystal` state (a config of 2026-12-22,
+    empty runtime and sessions) and the build workspaces under
+    `C:\crystal-lattice-build` were left as they are.
+  - Pushes: `main` = `origin/main` = `origin/develop`; the user's develop
+    checkout holds three local commits of their own ahead of
+    `origin/develop` (untouched) and will rebase onto it at their next
+    push.
+
 ## Decisions recorded
 
 - **D-70-1 — Presets at the root** (`release-presets/cli/`,
@@ -1075,7 +1151,14 @@ The first release through the new path is the tool's 0.2.5.
   one value in one place, and the program reports it without generated
   code. If `+` causes trouble in a URL anywhere, it is turned to `-` (a
   post-release in Python's versioning, which also sorts after the
-  version). *User, 2026-12-29.*
+  version). *User, 2026-12-29.* **Turned to `-` on 2026-12-29** (the
+  fallback the user chose): the download domain answered 403 for a `+` in
+  a URL (the object was there under `%2B`), and the one-line installers
+  read `latest.txt`. Consequences, now facts: a package's metadata spells
+  `0.2.7-2` as PEP 440 does, `0.2.7.post2`, and `crystal-lattice
+  --version` prints that; semver reads `0.2.7-2` as a *pre*-release, which
+  sorts before `0.2.7` — a reason for Manage and the desktop to weigh
+  before they adopt a build number (their own tasks).
 - **D-78-2 — No `complete` command; a target filter instead.** Completing a
   published version is the next build of that version. The filter selects
   targets (not steps); a publication still needs every target of the
@@ -1198,15 +1281,22 @@ follows the release workflow, which no longer builds).
 
 ### Task checklist
 
-- [~] **RBC-128 — A build number tells builds of one version apart.** The
-  CLI's version string may carry a build (`0.2.7+2`: the second build of
+- [x] **RBC-128 — A build number tells builds of one version apart.** The
+  CLI's version string may carry a build (`0.2.7-2`: the second build of
   0.2.7; a version without one is its first build). `cli:release:version`
   bumps the version and drops the build; `cli:release:build-number` bumps
   the build. The tag, the archive and installer names, `latest.txt`, the
   program's `--version` and the website's document all carry it; the
   domain's current-version comparison knows a later build is newer. The
-  separator is `+`, turned to `-` if it causes trouble in a URL anywhere.
-  *User, 2026-12-29 (D-78-1).*
+  separator is `-`: `+` was tried first and the download domain answered
+  403 for it in a URL, so it was turned the same day (D-78-1). The program
+  reports `0.2.7-2` as `0.2.7.post2`, Python's spelling of a post-release.
+  *User, 2026-12-29 (D-78-1).* **Proven by the release of 0.2.7-2**
+  (2026-12-29, the tag `crystal-lattice-cli-v0.2.7-2` on GitHub, the
+  archives and installers by name on the domain, `latest.txt`, the
+  website's document with `buildNumber: 2`, the production download page);
+  the `+2` release that preceded it was withdrawn (its objects, release and
+  tag removed).
 - [x] **RBC-129 — `--target` selects what a build builds.** `plan` and
   `run` (the `cli:release:plan` and `cli:release:build` commands) take
   `--target NAME` (repeatable); every environment builds only those targets
@@ -1277,17 +1367,18 @@ follows the release workflow, which no longer builds).
       `linux-arm64` build of `acb2e01c75c4` in the container (both Linux
       scenarios passed there; stored to the testing store) — and the
       `linux-amd64` one under emulation, below.
-- [~] 12. Documentation and specification (2026-12-25): the developer
+- [x] 12. Documentation and specification (2026-12-25): the developer
       page, the domain's README, the presets' README, the scripts' README,
       the technical specification, rows CLIDIST-120 to 125 and the reworded
-      114, 116, 118. Their evidence cells for the release fill in when the
-      release has run.
-- [ ] 13. The application on the mechanism (RBC-110). *Draft of
-      2026-12-26, to be planned after the discussion of the website and
-      the documentation:* its preset, its builds by commit on this Mac,
-      the UTM machine, GitHub and the container, the store beside the
-      tool's, its tag's release from the store, the website's and the
-      pages' part of the release; proven by the application's 0.2.5.
+      114, 116, 118. Their evidence cells name the releases of 0.2.5 and
+      0.2.7-2 (filled in 2026-12-30; the rows no longer speak of a test
+      result in the store, which a build no longer writes).
+- [x] 13. The application on the mechanism (RBC-110). *Draft of
+      2026-12-26:* its preset, its builds by commit on this Mac, the UTM
+      machine, GitHub and the container, the store beside the tool's, its
+      tag's release from the store, the website's and the pages' part of
+      the release — done in the Manage task and proven by its releases
+      0.2.5, 0.2.6 and 0.2.7 by commit (the last on 2026-12-28).
 
 ### Requirement verification
 
@@ -1833,9 +1924,10 @@ approval.
 - [x] 20.8 The documentation at the agreed places (RBC-118).
 - [x] 20.9 Tests for all of the above.
 - [x] 20.10 Proven for real (RBC-119).
-- [ ] 20.11 Merged to `develop` and `main`; the docs site deployed. Merged
-      (`96520011a`); staging deployed; production waits for the approval of
-      `production-sites` (run 52170336437).
+- [x] 20.11 Merged to `develop` and `main`; the docs site deployed. Merged
+      (`96520011a`); the website's deployment that the release of 0.2.7-2
+      started (2026-12-29, run 52692501048) built and deployed the web
+      app, staging and production + docs, all with success.
 
 ### Requirement verification
 
@@ -2231,3 +2323,22 @@ Status: Approved
   website's tool document is whole at the tool's release. **Q-75-2 —**
   the desktop app's version and build number in one place with one script,
   and the application inside its image stapled, as Manage's build does.
+
+- **2026-12-30.** 0.2.7-2 was released by the mechanism end to end (RBC-126
+  and RBC-128 closed; D-78-1's `-` applied). Open after it, in the order
+  they invite:
+  1. **A fresh Windows install of 0.2.7-2 by the user** — the `setup.exe`
+     (per-user; its uninstaller lies beside the versions under
+     `.local\opt\crystal-lattice-cli`) and the one-line PowerShell
+     installer. The machine has no installation, and NSIS for its builds.
+     The user's own `~/.crystal` state of 2026-12-22 (a config, empty
+     runtime and sessions) is still there — not an installation; theirs to
+     keep or remove before the test.
+  2. **Manage and the desktop on a build number** (their own tasks;
+     Q-75-2): semver reads `0.2.7-2` as a pre-release, so an updater that
+     follows semver would not offer it to users on `0.2.7` — the spelling
+     for those products is to be decided before they adopt one.
+  3. **The desktop's release on the mechanism** (still two-stage; its build
+     number is not declared by the commit).
+  4. The user's develop checkout holds three local commits of their own
+     ahead of `origin/develop`; untouched here, rebased at their next push.
