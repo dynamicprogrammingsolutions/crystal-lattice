@@ -478,6 +478,28 @@ For acceptance, see F-13 of the parent task. The Windows VM was stopped on
   applies; (e) the application's real test names its temporary folder so
   long that, under a long account name, the launcher itself passes 260
   characters: the test's doing, to shorten.
+- **F-35 — The application verified the tool from a staging place 30
+  characters deeper than its place (2026-12-30, found when the user
+  installed Manage 0.2.7 with the tool and the tool was not installed).**
+  With (c) and (e) of F-34 the tool's deepest path is 169 characters and
+  its place fits the limit for account names up to 29; but the application
+  checked a new version in `…\.v<version>-<target>.staging\v<version>-<target>\…`
+  before moving it into place, and that place is beyond the limit for every
+  account name on a default Windows — so the application could not install
+  the bundled tool there by construction, while the tool's own installers,
+  which verify from the place, could. On the machine itself (long paths on
+  since 2026-12-25) the bundled 0.2.7 passed every check the application
+  applies from a place of exactly that depth; what stopped that day's
+  install there is not known (the message is in the application's window
+  only). Fixed in the release-by-commit task (its plan "Manage verifies the
+  tool where it lives"): a version is moved into its place before it is
+  checked and removed again when it does not answer; the result says how
+  many files lie beyond the limit when long paths are off (as the tool's
+  installer does); the installer removes the previous release's archive
+  folder (`$INSTDIR\cli`, four archives by 0.2.7). The real-archive test
+  then passed on the Windows ARM64 machine with the released 0.2.7-2
+  (2026-12-30: "installed version 0.2.7-2 … 3 steps reported", 54 s), which
+  closes the item below.
 - **F-29 — The session-manager plugin (2026-12-22).** SSM port forwarding
   needs it on the Mac; its Homebrew cask wants an administrator password. The
   package was downloaded, checked against the cask's checksum, expanded with
@@ -858,14 +880,16 @@ exists.
       (`FIRST_START_TIMEOUT`, ten minutes; the window says the first start
       can take a minute or two).
 - [x] Apply the caller's environment to a batch launcher too (with a test).
-- [ ] `a_released_archive_is_installed_behind_the_current_link` passes on
-      the Windows ARM64 machine and on the x64 cloud machine with the new
-      tool (0.2.5, once released); with the released 0.2.4 it rejects the
-      tool and says why: on the ARM64 machine 2026-12-23, "__main__.py:
-      error: unknown command: version. Nothing installed before was
-      changed", in 52 s. The exit status `0xC000013A` of the x64 machine is
-      understood or gone (the x64 machine has not run the fixed application
-      yet).
+- [x] `a_released_archive_is_installed_behind_the_current_link` passes on
+      the Windows ARM64 machine with a released tool: 2026-12-30, with the
+      released 0.2.7-2 and the fix of F-35 (checked from the place), on the
+      ARM64 machine from `C:\crystal-lattice-build\manage-test` with a short
+      `TMP`: "installed version 0.2.7-2 at …\.local\opt\crystal-lattice-cli\
+      current\Scripts\crystal-lattice.cmd; 3 steps reported", 54 s. With the
+      released 0.2.4 it rejected the tool and said why (2026-12-23:
+      "__main__.py: error: unknown command: version. Nothing installed
+      before was changed", 52 s). The x64 cloud machine has not run it (the
+      machine is gone; the exit status `0xC000013A` stays unexplained).
 - [ ] The installer script of the tool (`install.ps1`) unpacks completely
       on a default Windows machine again and counts its files (F-34).
 - [x] Decide and shorten the installed folder's name and the deepest paths

@@ -146,6 +146,15 @@ package:
   (`setup::folder_of`), not after the archive, in the application and in the
   script installers alike. The command the
   application writes is its own text, through `current`.
+- A new version is given its place before it is checked, and a tool that
+  does not answer is removed again: the place is free or holds a remnant of
+  the same version (one that answers is kept, a service may run from it), and
+  the check must run from where the tool will live — a staging place is 30
+  characters deeper than the place, and under a default Windows the tool
+  cannot reach its deeper files from there. On Windows with long paths
+  switched off, the result says how many of the tool's files lie beyond the
+  limit under the account name, as the tool's own installer does
+  (`setup::beyond_limit_for`).
 - Nothing asks for administrator rights.
 
 ## Build rules

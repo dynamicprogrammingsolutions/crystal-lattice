@@ -301,11 +301,21 @@ directory is named `v<version>-<target>`, the archive's name without the
 package's prefix, and a link named `current` points at the version in use.
 The short name is a requirement: Windows limits a path to 260 characters
 unless long paths are switched on for the machine, and the tool's files lie
-up to 169 characters deep inside the version directory. Before anything installed before changes, the new tool is
-checked from where it was unpacked: it must answer `version --json` as an
-installed runtime and have the `service` command. A release without it is
-reported as such and not used. A version directory that is already there and
-answers is never replaced, because a service may be running from it.
+up to 169 characters deep inside the version directory. A new version is
+unpacked into a staging folder beside the place, given the short name there,
+and moved into its place before it is checked — the place is free, or holds
+a remnant of the same version that does not answer; the link to the tool in
+use moves only after the check. The check runs from where the tool will live,
+because the limit applies to that place and a staging place is 30 characters
+deeper: under a default Windows a tool that fits its place has refused to
+start from a deeper one. Checked, the tool must answer `version --json` as an
+installed runtime and have the `service` command; a release without it is
+reported as such, removed again, and nothing installed before has changed. A
+version directory that is already there and answers is never replaced,
+because a service may be running from it. On Windows with long paths
+switched off, the result says how many of the tool's files lie beyond the
+limit under the account name and names the remedy, as the tool's own
+installer does.
 
 The application and the command on `PATH` use the tool through `current`. A
 workspace the application installs therefore records an interpreter path

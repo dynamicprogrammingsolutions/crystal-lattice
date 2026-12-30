@@ -2530,6 +2530,160 @@ declarations (Q-78-1 stays theirs).
 adopt a build); the first release built from the pair is the next one —
 its `--version` will say `X.Y.Z` for a first build.
 
+## Execution plan: Manage verifies the tool where it lives (RBC-137 to RBC-140)
+
+Status: Approved (the user, 2026-12-30: "Please proceed with both" — the
+proposal of the long-path investigation; item 4 included, item 1's sibling
+"say when files would be out of reach" included as the note)
+
+**Why.** On 2026-12-30 the user installed Manage 0.2.7 (with the tool) on the
+Windows machine and the tool was not installed (the install root left
+empty). Measured on the released 0.2.7 archive: the tool's deepest path is
+169 characters inside the version directory; Manage verified a new version
+in its staging place, `…\.v<version>-<target>.staging\v<version>-<target>\…`,
+30 characters deeper than the place the tool lives in. On a default Windows
+(long paths off) the final place fits the 260 limit for account names up to
+29 characters, but the staging place is over it for every account name —
+so Manage could not install the tool on a default Windows machine, by
+construction, while the tool's own installers, which verify from the final
+place, could. On the machine itself long paths were on (my setting of
+2026-12-25), and from a place of exactly the staging depth the bundled
+0.2.7 tool passed every check Manage applies (`version --json`,
+`service list --json`, the layout; extraction wrote all 28,780 files; the
+rename after extraction succeeded 3 of 3) — what stopped that day's install
+there is not known (the message is shown in the application's window only;
+asked of the user). Manage's test with a real archive had never run on
+Windows (010's open checkbox).
+
+### Design
+
+- **Into place, then checked** (`setup::install_archive`): the archive is
+  unpacked into the staging folder as before and given its short name there;
+  then the version directory is given its place — removed first only when
+  it is a remnant of the same version that does not answer (a working one
+  returns early, a service may run from it) — and the check runs from the
+  place. A tool that does not answer is removed again: what was there was
+  nothing or a remnant, `current` has not moved, and nothing installed
+  before has changed (the existing message stays true).
+- **The limit said** (Windows): `beyond_limit_for` counts the archive's
+  files whose whole path at the place reaches 260 characters when long paths
+  are switched off (`reg query … LongPathsEnabled`); the result carries the
+  count, `installed_message` appends the note with the remedy (as the tool's
+  installer does), and a check that fails with files beyond the limit says
+  so as a possible cause. Pure counting is `count_beyond_limit` (tested on
+  every system); the Windows readers are `#[cfg(windows)]`.
+- **The installer's folder** (`tauri.conf.json`, `bundle.windows.nsis.
+  installerHooks` → `src-tauri/windows/installer-hooks.nsh`):
+  `NSIS_HOOK_PREINSTALL` removes `$INSTDIR\cli` before the release's files
+  are copied, so the folder holds the release's archive only (by 0.2.7 it
+  held four, 450 MB). Tauri's `--config` merge adds `bundle.resources`
+  beside `bundle.windows`, so `build.py` keeps the hook.
+- **The real archive on Windows**: `cargo test --test real_cli
+  a_released_archive_is_installed_behind_the_current_link -- --ignored` on
+  the Windows ARM64 machine, with the released 0.2.7-2 archive of the build
+  workspace, a short `TMP` (the test's own folders add 81 characters), and
+  the application's sources sent to `C:\crystal-lattice-build\manage-test`
+  (a workspace of mine). The test registers a real service through the tool
+  with `CRYSTAL_SERVICES_DIR` in its temporary folder and uninstalls it.
+- **Documentation**: Manage's `AGENTS.md` and its product specification say
+  the rule (into place, then checked; the limit said); the Manage task's 010
+  file records F-34's closure for the application.
+
+### Requirements added 2026-12-30
+
+- [x] RBC-137 Manage verifies a new version of the tool from the place it
+  lives in, not from a deeper staging place; a tool that does not answer is
+  removed again, `current` moves only after the check, and a working same
+  version is kept.
+- [x] RBC-138 On Windows with long paths switched off, the result of an
+  installation says how many of the tool's files lie beyond the limit under
+  the account name and names the remedy; a check that fails with files
+  beyond the limit names the limit as a possible cause.
+- [x] RBC-139 Manage's installer removes the previous release's bundled
+  archive folder before it copies its own files.
+- [x] RBC-140 The real-archive test passes on the Windows ARM64 machine with
+  the released 0.2.7-2 (Manage task 010's open item), and Manage's guidance
+  and specification state the rule.
+
+### Implementation decisions and open questions
+
+- D-79-1 The check runs after the move into place; the staging folder keeps
+  its name (its depth no longer matters). A remnant is removed before the
+  move, not after the check.
+- D-79-2 The limit is said, not enforced: an installation proceeds when
+  files would be beyond the limit, as the tool's own installers do (the
+  tool answers; the files beyond the limit are data it may never read). The
+  note names both remedies.
+- D-79-3 The installer hook is verified by the next Windows build of Manage
+  (`tauri build` runs the bundler; the hook file and the config key are
+  validated by `cargo check` here, and Tauri documents the hook as running
+  before files are copied).
+- Q-79-1 (open, the user's): the message Manage showed on 2026-12-30 —
+  whether it was the path limit at all on that machine (long paths were on).
+
+### Documentation
+
+- `desktop/crystal-lattice-manage/AGENTS.md` (the install bullets),
+  `desktop/crystal-lattice-manage/docs/development/specifications/management-application/product-spec.md`
+  (the stable location paragraph), the Manage task's 010 file (F-34).
+
+### Task checklist
+
+- [x] 1. `setup.rs`: the order (into place, then checked), `beyond_limit_for`,
+  `count_beyond_limit`, the Windows readers; `commands.rs`: the note.
+- [x] 2. Tests: `count_beyond_limit`; the message with and without the note;
+  the existing flow tests (`an_archive_that_does_not_answer_changes_nothing`,
+  `a_version_that_is_there_and_answers_is_kept_and_a_broken_one_is_replaced`)
+  on the new order; `beyond_limit == 0` elsewhere.
+- [x] 3. `installer-hooks.nsh` and `tauri.conf.json`; `cargo check`.
+- [x] 4. The documentation above.
+- [x] 5. The real-archive test on the Windows ARM64 machine; the Manage task
+  file's items; commit; push.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-137 | The flow tests on macOS (`an_archive_that_does_not_answer_changes_nothing`: the place is removed again and nothing else changed; the same-version test: a working one kept, a remnant replaced); the real-archive test on Windows installed the released 0.2.7-2 from its place (2026-12-30, 54 s) |
+| RBC-138 | `an_installation_with_files_beyond_the_limit_says_how_many_and_the_remedy`, `an_installation_whose_files_all_fit_says_nothing_about_the_limit`, `files_at_or_beyond_the_limit_are_counted`; the Windows readers compiled and ran on the machine (`beyond_limit` 0 with long paths on) |
+| RBC-139 | `cargo check` validates `bundle.windows.nsis.installerHooks`; the hook file read; exercised by the next Windows build of Manage (D-79-3) |
+| RBC-140 | The test's output on the machine (`test result: ok. 1 passed`); Manage's `AGENTS.md` and product specification read; the Manage task's 010 file records F-35 and the closed item |
+
+## Implementation notes: Manage verifies the tool where it lives (RBC-137 to RBC-140)
+
+**2026-12-30.** The order change is small; its proof needed the machine. The
+sources were sent to `C:\crystal-lattice-build\manage-test` (a workspace of
+mine) and `cargo test --test real_cli … -- --ignored` run there inside the
+Visual Studio developer environment (a plain SSH session has no C compiler
+on its PATH; `build.py`'s `windows_script` shows the way), with a short
+`TMP` and the released 0.2.7-2 archive of the build workspace. Two attempts
+first: without the environment `cc-rs` found no compiler, and a tar made on
+macOS carried AppleDouble files (`capabilities\._default.json`), which the
+Tauri build script reads — packed with `COPYFILE_DISABLE=1` afterwards. The
+test passed: "installed version 0.2.7-2 at …\current\Scripts\crystal-lattice.cmd;
+3 steps reported", 54 s; the service it registers through the tool was
+uninstalled by it (the tool's `service` command, with `CRYSTAL_SERVICES_DIR`
+in the test's temporary folder). The scratch is removed after.
+
+`cargo test --lib` 66 passed (10 of `setup`), `cargo fmt --check` clean (the
+files were clean at HEAD), clippy's findings all pre-existing (dock, tray,
+state, `real_cli`).
+
+## Completion notes: Manage verifies the tool where it lives (RBC-137 to RBC-140)
+
+**Outcome.** Manage moves a new version of the tool into its place before it
+checks it, removes it again when it does not answer, says on a default
+Windows how many of the tool's files lie beyond the limit and what to do,
+and its installer no longer collects the previous releases' archives. The
+real-archive test ran on the Windows ARM64 machine with the released
+0.2.7-2 and passed — the Manage task's open item of 2026-12-23.
+
+**Open.** Q-79-1: the message the application showed on 2026-12-30 on the
+machine (long paths were on there, so not the limit at work — to be seen at
+the user's next attempt, with the next Manage build). The installer hook is
+exercised by the next Windows build of Manage (D-79-3). The user's test of
+a fresh Windows install of the tool (0.2.7-2) stands.
+
 ## Post-completion follow-up
 
 - **2026-12-28, the night.** Q-74-1 answered (D-74-1, through the domain).

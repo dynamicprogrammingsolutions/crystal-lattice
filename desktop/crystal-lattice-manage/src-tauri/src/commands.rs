@@ -300,6 +300,18 @@ pub fn installed_message(installed: &Installed) -> String {
             ));
         }
     }
+    if installed.beyond_limit > 0 {
+        message.push_str(&format!(
+            " NOTE: {} of the tool's files lie beyond Windows' limit of {} characters for this \
+             account name, and long paths are switched off for this machine, so parts of the \
+             tool will not work (the tool's own installer says the same). Switch long paths \
+             on for the machine — the registry value LongPathsEnabled = 1 under \
+             HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem — or use a shorter \
+             account name.",
+            installed.beyond_limit,
+            setup::WINDOWS_PATH_LIMIT
+        ));
+    }
     message
 }
 
@@ -806,5 +818,43 @@ where
     match done {
         Ok(result) => result,
         Err(error) => Err(error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installed(beyond_limit: usize) -> Installed {
+        Installed {
+            version: "0.2.7-2".to_string(),
+            launcher: PathBuf::from(
+                "/home/u/.local/opt/crystal-lattice-cli/current/bin/crystal-lattice",
+            ),
+            command: None,
+            command_on_path: false,
+            beyond_limit,
+        }
+    }
+
+    #[test]
+    fn an_installation_whose_files_all_fit_says_nothing_about_the_limit() {
+        let message = installed_message(&installed(0));
+        assert!(
+            message.starts_with("Installed the Crystal Lattice command-line tool, version 0.2.7-2")
+        );
+        assert!(!message.contains("beyond Windows' limit"), "{message}");
+    }
+
+    #[test]
+    fn an_installation_with_files_beyond_the_limit_says_how_many_and_the_remedy() {
+        let message = installed_message(&installed(133));
+        assert!(
+            message.contains(
+                "NOTE: 133 of the tool's files lie beyond Windows' limit of 260 characters"
+            ),
+            "{message}"
+        );
+        assert!(message.contains("LongPathsEnabled"), "{message}");
     }
 }

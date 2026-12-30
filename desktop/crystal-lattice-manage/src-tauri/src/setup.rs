@@ -244,6 +244,20 @@ pub struct Installed {
     pub command: Option<PathBuf>,
     /// Whether that command's directory is on `PATH`.
     pub command_on_path: bool,
+    /// On Windows with long paths switched off: how many of the tool's files
+    /// lie beyond the system's path limit under this account name, so that
+    /// parts of the tool will not work (0 when none, or elsewhere).
+    pub beyond_limit: usize,
+}
+
+/// Windows limits a path to this many characters unless long paths are
+/// switched on for the machine (`LongPathsEnabled`, one registry value),
+/// which is not the default.
+pub const WINDOWS_PATH_LIMIT: usize = 260;
+
+/// How many of paths of the given lengths (in characters) reach the limit.
+pub fn count_beyond_limit(lengths: impl Iterator<Item = usize>, limit: usize) -> usize {
+    lengths.filter(|length| *length >= limit).count()
 }
 
 /// Installs the tool into the stable location.
@@ -347,7 +361,13 @@ fn install_archive(
     if launcher_in(&version_dir).is_file()
         && check(&launcher_in(&version_dir), FIRST_START_TIMEOUT).is_ok()
     {
-        return finish(&folder, version, location, command_dir);
+        return finish(
+            &folder,
+            version,
+            location,
+            command_dir,
+            beyond_limit_for(archive, &version_dir),
+        );
     }
     let staging = location.staging_dir(&folder);
     let _ = fs::remove_dir_all(&staging);
@@ -358,7 +378,7 @@ fn install_archive(
     });
     let unpacked = staging.join(stem);
     let staged = staging.join(&folder);
-    let result = (|| {
+    let unpacked = (|| {
         extract(archive, &staging)?;
         if !launcher_in(&unpacked).is_file() {
             return Err(format!(
@@ -366,11 +386,9 @@ fn install_archive(
                 launcher_in(&unpacked).display()
             ));
         }
-        // Given its short name before it is checked. The archive's own
-        // directory name is 52 characters long, and Windows limits a path
-        // to 260 unless long paths are switched on: checked under the long
-        // name, the tool cannot reach its own deeper files where an account
-        // name is long, and refuses to start.
+        // Given its short name where it was unpacked (a rename inside the
+        // staging folder): the archive's own directory name is 52 characters
+        // long, and no place needs to be that deep.
         if staged != unpacked {
             let _ = fs::remove_dir_all(&staged);
             fs::rename(&unpacked, &staged).map_err(|error| {
@@ -380,25 +398,25 @@ fn install_archive(
                 )
             })?;
         }
-        report(Progress::Verifying {
-            version: version.to_string(),
-        });
-        // Checked from where it was unpacked: nothing installed before
-        // changes until the tool has answered. Its first start is the slow
-        // one, so it has the time a first start takes.
-        check(&launcher_in(&staged), FIRST_START_TIMEOUT).map_err(|error| {
-            format!("Version {version} of the command-line tool could not be used. {error} Nothing installed before was changed.")
-        })
+        Ok(staged)
     })();
-    if let Err(error) = result {
-        let _ = fs::remove_dir_all(&staging);
-        return Err(error);
-    }
-    report(Progress::Linking {
-        version: version.to_string(),
-    });
+    let staged = match unpacked {
+        Ok(staged) => staged,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+    };
+    // Into its place before it is checked. Windows limits a path to 260
+    // characters unless long paths are switched on for the machine, and the
+    // tool must answer from where it will live: a staging place is deeper
+    // than the place itself (by 30 characters here), and a tool that fits
+    // its place has refused to start from a deeper one. The place is free,
+    // or holds a remnant of this version that does not answer (one that
+    // answers was kept above); the link to the tool in use moves only after
+    // the check.
+    let beyond_limit = beyond_limit_for(archive, &version_dir);
     if version_dir.exists() {
-        // There and not answering: a broken remnant, which nothing can be using.
         fs::remove_dir_all(&version_dir)
             .map_err(|error| format!("{} could not be replaced: {error}", version_dir.display()))?;
     }
@@ -408,8 +426,103 @@ fn install_archive(
             staged.display()
         )
     })?;
+    report(Progress::Verifying {
+        version: version.to_string(),
+    });
+    // Checked from where it lives. Its first start is the slow one, so it
+    // has the time a first start takes. One that does not answer is removed
+    // again: what was there before was nothing, or a remnant.
+    if let Err(error) = check(&launcher_in(&version_dir), FIRST_START_TIMEOUT) {
+        let _ = fs::remove_dir_all(&version_dir);
+        let _ = fs::remove_dir_all(&staging);
+        let why = if beyond_limit > 0 {
+            format!(
+                " {} of this version's files lie beyond Windows' limit of {WINDOWS_PATH_LIMIT} \
+                 characters under this account name, because long paths are switched off \
+                 for this machine (LongPathsEnabled), which may be the cause.",
+                beyond_limit
+            )
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "Version {version} of the command-line tool could not be used. {error}{why} \
+             Nothing installed before was changed."
+        ));
+    }
     let _ = fs::remove_dir_all(&staging);
-    finish(&folder, version, location, command_dir)
+    report(Progress::Linking {
+        version: version.to_string(),
+    });
+    finish(&folder, version, location, command_dir, beyond_limit)
+}
+
+/// How many of an archive's files would lie beyond Windows' path limit at
+/// ``place`` when long paths are switched off; 0 elsewhere, or with them on.
+fn beyond_limit_for(archive: &Path, place: &Path) -> usize {
+    #[cfg(windows)]
+    {
+        if long_paths_enabled() {
+            return 0;
+        }
+        match files_beyond_limit(archive, place) {
+            Ok(count) => count,
+            Err(_) => 0,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (archive, place);
+        0
+    }
+}
+
+#[cfg(windows)]
+fn long_paths_enabled() -> bool {
+    let answer = Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\SYSTEM\CurrentControlSet\Control\FileSystem",
+            "/v",
+            "LongPathsEnabled",
+        ])
+        .stdin(Stdio::null())
+        .output();
+    match answer {
+        Ok(output) => String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line.split_whitespace().any(|field| field == "0x1")),
+        Err(_) => false,
+    }
+}
+
+/// The archive's files whose whole path at ``place`` reaches the limit. The
+/// archive unpacks one directory of its own name; the version's files lie
+/// under it, and they are the ones that count.
+#[cfg(windows)]
+fn files_beyond_limit(archive: &Path, place: &Path) -> Result<usize, String> {
+    let file = fs::File::open(archive).map_err(|error| {
+        format!(
+            "The archive {} could not be read: {error}",
+            archive.display()
+        )
+    })?;
+    let zip = zip::ZipArchive::new(file)
+        .map_err(|error| format!("The archive is not a zip archive: {error}"))?;
+    let inside = place.to_string_lossy().encode_utf16().count() + 1;
+    let names: Vec<String> = zip
+        .file_names()
+        .filter(|name| !name.ends_with('/'))
+        .map(str::to_owned)
+        .collect();
+    let own = names
+        .iter()
+        .find_map(|name| name.split('/').next().map(str::to_owned))
+        .unwrap_or_default();
+    let lengths = names
+        .iter()
+        .map(|name| inside + name.encode_utf16().count() - own.encode_utf16().count() - 1);
+    Ok(count_beyond_limit(lengths, WINDOWS_PATH_LIMIT))
 }
 
 /// Points the `current` link, checks the tool through it, and writes the
@@ -419,6 +532,7 @@ fn finish(
     version: &str,
     location: &Location,
     command_dir: Option<&Path>,
+    beyond_limit: usize,
 ) -> Result<Installed, String> {
     link(&location.current(), folder)?;
     let launcher = location.launcher();
@@ -434,6 +548,7 @@ fn finish(
         launcher,
         command,
         command_on_path,
+        beyond_limit,
     })
 }
 
@@ -1022,6 +1137,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn files_at_or_beyond_the_limit_are_counted() {
+        assert_eq!(
+            count_beyond_limit([100, 259, 260, 261, 300].into_iter(), 260),
+            3
+        );
+        assert_eq!(count_beyond_limit([259, 100].into_iter(), 260), 0);
+        assert_eq!(count_beyond_limit(std::iter::empty(), 260), 0);
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_archive_is_installed_behind_the_current_link() {
@@ -1032,6 +1157,8 @@ mod tests {
         let location = Location::under(&dir.join("home"));
         assert_eq!(installed.version, "9.9.9");
         assert_eq!(installed.launcher, location.launcher());
+        // Nowhere but a default Windows counts a file beyond the limit.
+        assert_eq!(installed.beyond_limit, 0);
         // The link is relative, so the root can be moved as a whole.
         assert_eq!(
             fs::read_link(location.current()).unwrap(),
