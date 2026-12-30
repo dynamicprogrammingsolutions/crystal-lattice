@@ -34,7 +34,7 @@ expectation itself, as with the names of the commands.
 | Primary reference | `application/python/scripts/release_cli.py` with `release_base.py` and `build_store.py`, `scripts/release_presets.py`, `.github/workflows/build-crystal-lattice-cli.yml` and `release-crystal-lattice-cli.yml` |
 | Secondary reference | `desktop/crystal-lattice-manage/scripts/release.py` and its two workflows |
 | Shared code | `application/python/scripts/release_base.py` (the checks before a release), `scripts/release_presets.py`, `application/python/scripts/build_store.py`, `deploy/aws-cli-downloads/lib/common.sh` (the publishers' rules) |
-| Decisions | `tasks/20261224-release-builds-by-commit.md`: D-70-1 to D-70-12, D-71-13, D-71-14, D-72-1 to D-72-7 |
+| Decisions | `tasks/20261224-release-builds-by-commit.md`: D-70-1 to D-70-12, D-71-13, D-71-14, D-72-1 to D-72-7, D-78-1 to D-78-7 |
 
 The specification is written in step with the implementations. The tool and
 the application implement it. The desktop application, the mobile

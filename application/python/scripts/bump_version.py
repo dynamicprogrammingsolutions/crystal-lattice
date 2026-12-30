@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Bump the crystal-lattice-cli version for a release preparation commit.
 
-Updates the authoritative version in ``application/python/pyproject.toml`` and
-syncs the previous version string in the documentation files that reference it
-(the root README status line, the application README install/archive examples,
+Updates the release the tool declares in ``application/python/pyproject.toml``
+— the ``version`` and ``build`` of its ``[tool.crystal-lattice]`` table — and
+the Python spelling generated from it (``[project] version``), and syncs the
+previous version string in the documentation files that reference it (the
+root README status line, the application README install/archive examples,
 the installation guides, and the deploy runbook examples).
 
-The version is ``X.Y.Z`` or ``X.Y.Z-N``: the ``N``-th build of the version,
-made when something small changed that does not deserve a new version.
-``--bump patch|minor|major`` raises the version and drops the build;
-``--bump build`` raises the build and leaves the version and the
-documentation alone.
+The release is a version ``X.Y.Z`` and a build, the number of the build of
+that version (the first build is 1): ``--bump patch|minor|major`` raises the
+version and starts the builds again at 1; ``--bump build`` raises the build
+and leaves the version and the documentation alone. The documentation names
+versions without their builds.
 """
 from __future__ import annotations
 
@@ -20,11 +22,19 @@ import sys
 from pathlib import Path
 from typing import Tuple
 
-from release_base import BUILD_SEPARATOR, VERSION_RE, version_text
+from release_base import (
+    BUILD_SEPARATOR,
+    ReleaseError,
+    file_version,
+    python_version,
+    stored_version,
+)
 
 
 ROOT = Path(__file__).resolve().parents[3]
 PYPROJECT_PATH = Path("application") / "python" / "pyproject.toml"
+DECLARED_TABLE = "[tool.crystal-lattice]"
+PROJECT_TABLE = "[project]"
 DOC_PATHS = (
     Path("README.md"),
     Path("application") / "python" / "README.md",
@@ -33,7 +43,6 @@ DOC_PATHS = (
     Path("application") / "python" / "docs" / "installation-manual.md",
     Path("deploy") / "aws-cli-downloads" / "README.md",
 )
-VERSION_LINE_RE = re.compile(r'^version = "(' + VERSION_RE.pattern[1:-1] + ')"$')
 # Lines mentioning agent-core carry the independent core package version and
 # must never receive a CLI version replacement.
 CORE_REFERENCE_MARKER = "agent-core"
@@ -42,9 +51,11 @@ CORE_REFERENCE_MARKER = "agent-core"
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Bump the crystal-lattice-cli version in application/python/"
-            "pyproject.toml and sync the previous version string in the "
-            "documentation files that reference it."
+            "Bump the release the crystal-lattice-cli declares in "
+            "application/python/pyproject.toml ([tool.crystal-lattice]: the "
+            "version and its build; [project] version follows), and sync the "
+            "previous version string in the documentation files that "
+            "reference it."
         )
     )
     parser.add_argument(
@@ -63,17 +74,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 Version = Tuple[int, int, int, int]
-
-
-def parse_version(text: str) -> Version:
-    """The version's numbers; the build is 1 for a version written without
-    one."""
-
-    shown = VERSION_RE.match(text)
-    if shown is None:
-        raise ValueError(f"{text!r} is not a version (X.Y.Z or X.Y.Z{BUILD_SEPARATOR}N)")
-    major, minor, patch, build = shown.groups()
-    return int(major), int(minor), int(patch), int(build or 1)
 
 
 def bump_version(version: Version, segment: str) -> Version:
@@ -114,6 +114,45 @@ def replace_doc_versions(text: str, old: str, new: str) -> tuple[str, int]:
     return "".join(updated_lines), count
 
 
+def table_span(lines: list[str], header: str) -> tuple[int, int]:
+    """The lines of a TOML table: from its header to the next header."""
+
+    start = next(
+        (index for index, line in enumerate(lines) if line.strip() == header),
+        -1,
+    )
+    if start < 0:
+        raise ValueError(f"the table {header} was not found")
+    end = next(
+        (
+            index
+            for index in range(start + 1, len(lines))
+            if lines[index].lstrip().startswith("[")
+        ),
+        len(lines),
+    )
+    return start, end
+
+
+def set_key(lines: list[str], header: str, key: str, value_line: str) -> list[str]:
+    """Gives ``key`` of the table ``header`` the line ``value_line``, in place
+    or inserted at the table's end."""
+
+    start, end = table_span(lines, header)
+    for index in range(start + 1, end):
+        stripped = lines[index].strip()
+        if re.match(rf"{re.escape(key)}\s*=", stripped):
+            ending = "\n" if lines[index].endswith("\n") else ""
+            lines[index] = value_line + ending
+            return lines
+    insert = end
+    while insert > start + 1 and lines[insert - 1].strip() == "":
+        insert -= 1
+    ending = "\n" if (insert > 0 and lines[insert - 1].endswith("\n")) else ""
+    lines.insert(insert, value_line + ending)
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     repo_root = args.repo_root.expanduser().resolve()
@@ -122,34 +161,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Could not find {pyproject}", file=sys.stderr)
         return 1
 
-    lines = pyproject.read_text(encoding="utf-8").splitlines(keepends=True)
-    version_indexes = [
-        index for index, line in enumerate(lines) if VERSION_LINE_RE.match(line)
-    ]
-    if len(version_indexes) != 1:
-        print(
-            f"Expected exactly one 'version = \"X.Y.Z\"' line in {pyproject}, "
-            f"found {len(version_indexes)}",
-            file=sys.stderr,
-        )
+    text = pyproject.read_text(encoding="utf-8")
+    try:
+        current = stored_version(text)
+    except ReleaseError as error:
+        print(f"Could not read the declared release in {pyproject}: {error}", file=sys.stderr)
         return 1
-
-    index = version_indexes[0]
-    match = VERSION_LINE_RE.match(lines[index])
-    assert match is not None  # guaranteed by the scan above
-    current = parse_version(match.group(1))
     updated = bump_version(current, args.bump)
-    old_version = version_text(current)
-    new_version = version_text(updated)
+    old_version = file_version(current)
+    new_version = file_version(updated)
     # The documentation names versions without their builds.
-    documented_from = version_text(current[:3] + (1,))
+    documented_from = file_version(current[:3] + (1,))
 
-    ending = "\n" if lines[index].endswith("\n") else ""
-    lines[index] = f'version = "{new_version}"{ending}'
+    major, minor, patch, build = updated
+    lines = text.splitlines(keepends=True)
+    try:
+        lines = set_key(lines, DECLARED_TABLE, "version", f'version = "{major}.{minor}.{patch}"')
+        lines = set_key(lines, DECLARED_TABLE, "build", f"build = {build}")
+        lines = set_key(
+            lines, PROJECT_TABLE, "version", f'version = "{python_version(updated)}"'
+        )
+    except ValueError as error:
+        print(f"Could not update {pyproject}: {error}", file=sys.stderr)
+        return 1
     pyproject.write_text("".join(lines), encoding="utf-8")
 
-    print(f"crystal-lattice-cli {old_version} -> {new_version}")
-    print(f"  {PYPROJECT_PATH.as_posix()}: version updated")
+    print(f"crystal-lattice-cli {old_version} -> {new_version} (Python {python_version(updated)})")
+    print(f"  {PYPROJECT_PATH.as_posix()}: the declared release and [project] version updated")
     if args.bump == "build":
         # The documentation names the version, which a build keeps.
         return 0

@@ -23,12 +23,6 @@ from build_plugin_packaging_support import (
     stage_preinstalled_plugin_metadata,
 )
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python 3.10 compatibility
-    import tomli as tomllib  # type: ignore[no-redef]
-
-
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT / "application" / "python"
 APP_PACKAGE_DIR = APP_DIR / "agent_terminal_app"
@@ -147,13 +141,16 @@ def build_crystal_lattice_binary(
 
 
 def read_project_version() -> str:
-    metadata = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    version = metadata["project"]["version"]
-    if not isinstance(version, str) or not version:
-        raise RuntimeError(
-            "Could not read project.version from application/python/pyproject.toml"
-        )
-    return version
+    """The release the tool declares, in the spelling of files and names
+    (``X.Y.Z-N``), from the pair in ``[tool.crystal-lattice]`` — spelled by
+    the application's release module, never from ``[project] version``."""
+
+    scripts = str(APP_DIR / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from release_base import file_version, stored_version
+
+    return file_version(stored_version(PYPROJECT.read_text(encoding="utf-8")))
 
 
 def normalize_platform(raw: str) -> str:

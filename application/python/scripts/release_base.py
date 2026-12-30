@@ -14,6 +14,7 @@ import re
 import subprocess
 import threading
 import time
+import tomllib
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -231,19 +232,39 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
 PROBE_SECONDS = 20
 
 
-#: A version of the tool: ``X.Y.Z`` or ``X.Y.Z-N``, the latter the ``N``-th
-#: build of the version (a minor adjustment made without a new version; the
-#: first build carries no number). The separator is ``-`` (D-78-1): ``+`` was
-#: the first choice, and the download domain answered 403 for it in a URL
-#: (the release of 2026-12-29, run 52625233027; the object was there under
-#: ``%2B``). In Python's versioning ``0.2.7-2`` is a post-release, which a
-#: package's metadata spells ``0.2.7.post2`` and ``crystal-lattice --version``
-#: prints; in semver's it is a pre-release, which sorts before ``0.2.7``.
+#: What a release declares, and how each system spells it (D-78-5 to
+#: D-78-7). A release is declared once, as two fields: a version ``X.Y.Z``
+#: and a build, the number of the build of that version (the first build is
+#: 1) — the model macOS and iOS use. Nothing else is stored; each system
+#: reads a spelling derived from the pair (``file_version``,
+#: ``python_version``, ``semver_version``):
+#:
+#: - files, URLs, store keys, the tag, ``latest.txt`` and the website's
+#:   document carry ``X.Y.Z-N`` — letters, digits, dots and the hyphen only
+#:   (``+`` was tried first, and the download domain answered 403 for it in
+#:   a URL, 2026-12-29); a first build carries no number;
+#: - Python's metadata carries ``X.Y.Z.postN``, which setuptools keeps as it
+#:   is and which sorts after ``X.Y.Z``; it is generated into ``[project]
+#:   version`` from the pair, never edited;
+#: - semver carries ``X.Y.Z+N``, build metadata, which semver's precedence
+#:   ignores: an updater that follows semver does not offer build 2 to a
+#:   user on ``X.Y.Z`` (a product whose builds must reach its users bumps
+#:   the version).
+#:
+#: The functions below that take or return a *text* spell a version in the
+#: file form; ``parse_version`` reads that form (names, ``--version``
+#: arguments, ``latest.txt``), not a declaration.
 BUILD_SEPARATOR = "-"
+POST_RELEASE = ".post"
+BUILD_METADATA = "+"
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$")
+STRICT_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+DECLARED_TABLE = "[tool.crystal-lattice]"
+
+Numbers = tuple[int, int, int, int]
 
 
-def parse_version(version: str) -> tuple[int, int, int, int]:
+def parse_version(version: str) -> Numbers:
     """The numbers of a version and its build (1 for a version without one);
     a ``ReleaseError`` for a string that is not a version."""
 
@@ -256,19 +277,77 @@ def parse_version(version: str) -> tuple[int, int, int, int]:
     return int(major), int(minor), int(patch), int(build or 1)
 
 
-def version_text(numbers: tuple[int, int, int, int]) -> str:
-    """The version as it is written: without its build when that is the
-    first."""
+def file_version(numbers: Numbers) -> str:
+    """The spelling of a declared release for files, URLs, keys, tags and
+    the download domain: without its build when that is the first."""
 
     major, minor, patch, build = numbers
     shown = f"{major}.{minor}.{patch}"
     return shown if build <= 1 else f"{shown}{BUILD_SEPARATOR}{build}"
 
 
+def python_version(numbers: Numbers) -> str:
+    """The spelling Python's metadata carries (PEP 440): a later build of a
+    version is a post-release, which setuptools keeps verbatim."""
+
+    major, minor, patch, build = numbers
+    shown = f"{major}.{minor}.{patch}"
+    return shown if build <= 1 else f"{shown}{POST_RELEASE}{build}"
+
+
+def semver_version(numbers: Numbers) -> str:
+    """The spelling semver carries: a later build is build metadata, which
+    semver's precedence ignores (see the module's note)."""
+
+    major, minor, patch, build = numbers
+    shown = f"{major}.{minor}.{patch}"
+    return shown if build <= 1 else f"{shown}{BUILD_METADATA}{build}"
+
+
+def stored_version(text: str) -> Numbers:
+    """The release a ``pyproject.toml`` declares: the ``version`` and
+    ``build`` of its ``[tool.crystal-lattice]`` table (``build`` may be left
+    out for a first build)."""
+
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ReleaseError(f"the pyproject.toml could not be read ({error})") from error
+    table = document.get("tool", {}).get("crystal-lattice")
+    if not isinstance(table, dict) or "version" not in table:
+        raise ReleaseError(
+            f"a pyproject.toml without a {DECLARED_TABLE} table declares no " "release"
+        )
+    shown = STRICT_VERSION_RE.match(str(table["version"]))
+    if shown is None:
+        raise ReleaseError(
+            f"{table['version']!r} is not a declared version (X.Y.Z without " "a build)"
+        )
+    build = table.get("build", 1)
+    if not isinstance(build, int) or isinstance(build, bool) or build < 1:
+        raise ReleaseError(
+            f"the declared build {build!r} is not a positive whole number"
+        )
+    major, minor, patch = shown.groups()
+    return int(major), int(minor), int(patch), build
+
+
+def python_declared(text: str) -> str | None:
+    """What a ``pyproject.toml`` says in ``[project] version`` — the
+    generated Python spelling — or nothing when it says none."""
+
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ReleaseError(f"the pyproject.toml could not be read ({error})") from error
+    version = document.get("project", {}).get("version")
+    return None if version is None else str(version)
+
+
 def base_version(version: str) -> str:
     """The version without its build."""
 
-    return version_text(parse_version(version)[:3] + (1,))
+    return file_version(parse_version(version)[:3] + (1,))
 
 
 def build_number(version: str) -> int:
@@ -344,15 +423,18 @@ def release_checks(
     to_build: dict[str, str] | None = None,
     probe: Callable[[str, str], str | None] | None = None,
     commit_on_origin: Callable[[], bool] | None = None,
+    python_spelling: Callable[[], str | None] | None = None,
 ) -> dict[str, Any]:
     """Everything a release of ``commit`` will require, looked at and not
     touched. A product passes what it knows: what the store lacks, how to ask
-    the origin for the tag, where its files are published, and a probe for
-    each environment a build of this commit would still need.
+    the origin for the tag, where its files are published, a probe for
+    each environment a build of this commit would still need, and — for a
+    product with a Python package — what its metadata says its version is.
 
     The result names the checks and says which ones stop a release (the
-    store incomplete, the tag naming another commit); the rest inform: what
-    the domain holds, and whether this machine could build what is missing.
+    store incomplete, the tag naming another commit, a Python spelling that
+    disagrees with the declared release); the rest inform: what the
+    domain holds, and whether this machine could build what is missing.
     ``ready`` means a release may start now; ``buildable_now`` means the
     environments of the forms still to build answered their probe."""
 
@@ -369,6 +451,34 @@ def release_checks(
         "complete" if not missing else "missing: " + ", ".join(missing),
         blocking=True,
     )
+    if python_spelling is not None:
+        # The Python spelling is generated from the declared release; a
+        # hand edit would ship a program whose --version lies.
+        expected = python_version(parse_version(version))
+        try:
+            said = python_spelling()
+        except ReleaseError as error:
+            noted(
+                "the Python spelling follows the declared release",
+                False,
+                str(error),
+                blocking=True,
+            )
+        else:
+            noted(
+                "the Python spelling follows the declared release",
+                said == expected,
+                (
+                    f"[project] version says {expected}, as the declared release spells it"
+                    if said == expected
+                    else f"the Python spelling is stale: [project] version says {said!r}, "
+                    f"the declared release {version} spells it {expected}: run "
+                    "`npm run cli:release:version` or `cli:release:build-number`, "
+                    "or write the pair in [tool.crystal-lattice] by hand and the "
+                    "field as it says"
+                ),
+                blocking=True,
+            )
     try:
         named = tag_on_origin()
     except ReleaseError as error:

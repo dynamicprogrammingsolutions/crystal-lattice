@@ -45,7 +45,7 @@ This specification has three layers:
 | What | Where it is |
 | --- | --- |
 | The command | `application/python/scripts/release_cli.py`; `release_base.py`, `build_store.py` beside it; `scripts/release_presets.py` at the root |
-| The version | `application/python/pyproject.toml`, `project.version`; `cli:release:version` bumps the patch and the documentation's references |
+| The release | `application/python/pyproject.toml`, `[tool.crystal-lattice]`: the version and its build; `[project] version` is the Python spelling generated from the pair, and `release_base.py` spells each system's; `cli:release:version` bumps the patch and the documentation's references, `cli:release:build-number` the build |
 | The tag | `crystal-lattice-cli-v<version>` |
 | The forms | Six archives, `crystal-lattice-python-runtime-v<version>-<target>.tar.gz` or `.zip`, for `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`, `windows-amd64`, `windows-arm64`; and a `setup.exe` for each Windows target, `crystal-lattice-cli-v<version>-windows-<x64|arm64>-setup.exe`, compiled from its archive |
 | The presets | `release-presets/cli/default.json` (Mac first) and `release-presets/cli/github.json` (everything on GitHub) |
@@ -81,10 +81,12 @@ on Windows. They run where the archive was built, through
   until an EC2 Mac is set up (D-70-2).
 - Windows ARM64 is built on the Windows machine, named by the environment
   (`machine`; D-70-9).
-- The version carries its build, `X.Y.Z-N` (D-78-1): a minor adjustment is
-  the next build of the version, not a new version; `--target` selects what
-  a build builds (D-78-2); the release environment is one file per program
-  under `~/.config/crystal-lattice` (D-78-3).
+- The release is a version and a build, declared once as a pair (D-78-5;
+  D-78-1's `X.Y.Z-N` is the file spelling of it, D-78-6 and D-78-7 Python's
+  and semver's): a minor adjustment is the next build of the version, not a
+  new version; `--target` selects what a build builds (D-78-2); the release
+  environment is one file per program under `~/.config/crystal-lattice`
+  (D-78-3).
 - The tool's `container` environment is built (Q-70-3, 2026-12-28), as
   the template for the other products: the shared image helpers are
   `scripts/build_container.py`, and the application's build uses them too.

@@ -4,7 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crystal-lattice-cli"
-version = "0.2.7-2"
+# Generated from [tool.crystal-lattice] below (the declared release): the
+# Python spelling of the version and its build. Do not edit it here; change
+# the pair there, or run `npm run cli:release:version` /
+# `npm run cli:release:build-number`, which write both.
+version = "0.2.7.post2"
 description = "Crystal Lattice command-line and HTTP frontend for agent-core"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,6 +41,15 @@ dev = [
 
 [project.scripts]
 crystal-lattice = "agent_terminal_app.__main__:main"
+
+# The declared release: a version and its build (1 for the first build), as
+# macOS and iOS declare them. Nothing else is stored; each system reads a
+# spelling derived from this pair by scripts/release_base.py — files, URLs,
+# the tag and the download domain `0.2.7-2`; Python's metadata (the
+# `[project] version` above) `0.2.7.post2`; semver `0.2.7+2`.
+[tool.crystal-lattice]
+version = "0.2.7"
+build = 2
 
 [tool.setuptools.packages.find]
 include = ["agent_terminal_app*"]

@@ -71,6 +71,37 @@ def test_a_complete_commit_with_a_free_tag_is_ready() -> None:
     )
 
 
+def test_the_python_spelling_is_checked_against_the_declared_release() -> None:
+    """RBC-134: a product with a Python package passes what its metadata
+    says; a field that agrees is noted, one that disagrees stops the release
+    and names what to run; a product without one has no such check."""
+
+    name = "the Python spelling follows the declared release"
+    assert not any(check["name"] == name for check in checks()["checks"])
+
+    agreed = checks(version="0.2.5-2", python_spelling=lambda: "0.2.5.post2")
+    assert agreed["ready"] is True
+    assert detail_of(agreed, name) == (
+        "[project] version says 0.2.5.post2, as the declared release spells it"
+    )
+
+    stale = checks(version="0.2.5-2", python_spelling=lambda: "0.2.5")
+    assert stale["ready"] is False and len(stale["blocking"]) == 1
+    assert stale["blocking"] == [
+        "the Python spelling is stale: [project] version says '0.2.5', the "
+        "declared release 0.2.5-2 spells it 0.2.5.post2: run `npm run "
+        "cli:release:version` or `cli:release:build-number`, or write the pair "
+        "in [tool.crystal-lattice] by hand and the field as it says"
+    ]
+
+    def unreadable() -> str | None:
+        raise release_base.ReleaseError("the pyproject.toml could not be read (boom)")
+
+    broken = checks(python_spelling=unreadable)
+    assert broken["ready"] is False
+    assert broken["blocking"] == ["the pyproject.toml could not be read (boom)"]
+
+
 def test_what_the_store_lacks_is_named_and_stops_the_release() -> None:
     report = checks(missing=["linux-amd64 (missing)", "the workflow's tests"])
 

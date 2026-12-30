@@ -33,7 +33,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import tomllib
 from typing import Any, Callable
 
 from build_runtime_archive import build_with_runtime, find_managed_runtime
@@ -76,13 +75,16 @@ from release_base import (  # noqa: E402
     commit_of,
     commit_on_origin as commit_is_on_origin,
     fetch_text_with_error,
+    file_version,
     git,
     locate_archive,
+    python_declared,
     release_checks,
     release_dir,
     run_lanes,
     resolve_commit,
     sha256_of,
+    stored_version,
     version_of,
 )
 
@@ -697,8 +699,9 @@ def with_todays_publishers(source: Path) -> Path:
     return source
 
 
-def declared_version(repo: Path, commit: str) -> str:
-    """The version the commit declares (``application/python/pyproject.toml``)."""
+def pyproject_at(repo: Path, commit: str) -> str:
+    """The text of ``application/python/pyproject.toml`` as ``commit`` has
+    it."""
 
     shown = subprocess.run(
         ["git", "-C", str(repo), "show", f"{commit}:application/python/pyproject.toml"],
@@ -706,13 +709,28 @@ def declared_version(repo: Path, commit: str) -> str:
         capture_output=True,
         text=True,
     )
+    return shown.stdout
+
+
+def declared_version(repo: Path, commit: str) -> str:
+    """The version the commit declares — its ``[tool.crystal-lattice]`` table
+    in ``application/python/pyproject.toml`` — in the spelling of files."""
+
     try:
-        return str(tomllib.loads(shown.stdout)["project"]["version"])
-    except (KeyError, ValueError, tomllib.TOMLDecodeError) as error:
+        numbers = stored_version(pyproject_at(repo, commit))
+    except ReleaseError as error:
         raise ReleaseError(
-            f"the commit {commit[:12]} declares no version in "
+            f"the commit {commit[:12]} declares no release in "
             f"application/python/pyproject.toml ({error})"
         ) from error
+    return file_version(numbers)
+
+
+def python_spelling_at(repo: Path, commit: str) -> str | None:
+    """What the commit's ``[project] version`` says: the generated Python
+    spelling of its release, which a release checks against the pair."""
+
+    return python_declared(pyproject_at(repo, commit))
 
 
 def tag_of(version: str) -> str:
@@ -926,6 +944,7 @@ def preflight(
         to_build=to_build,
         probe=probe,
         commit_on_origin=lambda: commit_is_on_origin(repo, commit),
+        python_spelling=lambda: python_spelling_at(repo, commit),
     )
 
 

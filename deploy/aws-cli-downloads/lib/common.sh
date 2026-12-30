@@ -168,15 +168,18 @@ downloads_base_url() {
   stack_output DownloadsBaseUrl
 }
 
+# The release the commit declares, in the spelling of files and names
+# (X.Y.Z-N): the version and build of [tool.crystal-lattice], spelled by the
+# application's release module. [project] version carries Python's spelling
+# (X.Y.Z.postN), which names no file.
 read_project_version() {
-  python - <<'PY'
+  python - "$CLI_DOWNLOADS_DIR/../../application/python/scripts" \
+    "$REPO_ROOT/application/python/pyproject.toml" <<'PY'
+import sys
 from pathlib import Path
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-metadata = tomllib.loads(Path("application/python/pyproject.toml").read_text(encoding="utf-8"))
-print(metadata["project"]["version"])
+sys.path.insert(0, sys.argv[1])
+from release_base import file_version, stored_version
+print(file_version(stored_version(Path(sys.argv[2]).read_text(encoding="utf-8"))))
 PY
 }
 

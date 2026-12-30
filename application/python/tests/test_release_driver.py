@@ -106,6 +106,7 @@ class Hub(Store):
         (self.repo / "application" / "python").mkdir(parents=True)
         (self.repo / "application" / "python" / "pyproject.toml").write_text(
             '[project]\nname = "crystal-lattice-cli"\nversion = "0.2.5"\n'
+            '[tool.crystal-lattice]\nversion = "0.2.5"\nbuild = 1\n'
         )
         shutil.copytree(ROOT / "release-presets", self.repo / "release-presets")
         git(self.repo, "-c", "init.defaultBranch=main", "init", "-q")
@@ -218,8 +219,11 @@ def test_the_plan_says_whether_the_commit_can_be_released(hub: Hub) -> None:
     )
     assert machine["ok"] is False
     assert "no machine is named for windows-arm64" in machine["detail"]
-    assert report["checks"][1]["detail"] == "crystal-lattice-cli-v0.2.5 is free"
-    assert report["checks"][2]["ok"] is None  # the loopback port does not answer
+    assert report["checks"][1]["detail"] == (
+        "[project] version says 0.2.5, as the declared release spells it"
+    )
+    assert report["checks"][2]["detail"] == "crystal-lattice-cli-v0.2.5 is free"
+    assert report["checks"][3]["ok"] is None  # the loopback port does not answer
 
     hub.store_everything()
 
@@ -382,6 +386,41 @@ def test_release_refuses_a_commit_that_is_not_completely_in_the_store(
     assert "does not hold a complete build" in err
     assert "linux-amd64 (missing)" in err
     assert "tests" not in err
+    assert hub.gh_calls() == []
+
+
+def test_a_python_spelling_edited_by_hand_stops_plan_and_release(hub: Hub) -> None:
+    """RBC-134: `[project] version` is generated from the declared pair. A
+    commit whose field was edited by hand would ship a program whose
+    --version lies, so the plan names the stale spelling among the checks
+    that stop a release, and the release refuses with the same words —
+    the store being complete."""
+
+    pyproject = hub.repo / "application" / "python" / "pyproject.toml"
+    pyproject.write_text(
+        pyproject.read_text(encoding="utf-8").replace(
+            '[project]\nname = "crystal-lattice-cli"\nversion = "0.2.5"\n',
+            '[project]\nname = "crystal-lattice-cli"\nversion = "0.2.5.post2"\n',
+        ),
+        encoding="utf-8",
+    )
+    git(hub.repo, "commit", "-q", "-am", "A stale spelling")
+    hub.commit = git(hub.repo, "rev-parse", "HEAD")
+    hub.store_everything()
+
+    code, out, err = command(hub, "plan", "--bucket", BUCKET)
+    assert code == 0, err
+    report = last_json(out)["release"]
+    assert report["ready"] is False
+    assert len(report["blocking"]) == 1
+    assert "the Python spelling is stale" in report["blocking"][0]
+    assert "[project] version says '0.2.5.post2'" in report["blocking"][0]
+    assert "the declared release 0.2.5 spells it 0.2.5" in report["blocking"][0]
+    assert "npm run cli:release:version" in report["blocking"][0]
+
+    code, out, err = command(hub, "release", "--bucket", BUCKET)
+    assert code == 1
+    assert "the Python spelling is stale" in err
     assert hub.gh_calls() == []
 
 

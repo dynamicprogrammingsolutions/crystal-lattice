@@ -2309,6 +2309,227 @@ Status: Approved
 
 - `pytest application/python/tests -q` (default run), ruff, pyright on the new module; actionlint and the security check; the landing page's tests; a `run --dry-run` and one real `--target darwin-arm64` build of the `+2` commit.
 
+## Execution plan: the stored version form and its spellings (RBC-132 to RBC-136)
+
+Status: Approved (the user, 2026-12-30: "Please proceed with both")
+
+### Design
+
+- **Stored — two fields, one place.** `application/python/pyproject.toml`
+  declares the release under a table of its own:
+  ```toml
+  [tool.crystal-lattice]
+  version = "0.2.7"
+  build = 2
+  ```
+  `[project] version` is generated from the pair (`"0.2.7.post2"`, with a
+  comment saying it is generated), because setuptools needs the Python
+  spelling as a static field. Nothing else stores the version or the build.
+  This is the model macOS and iOS use (`CFBundleShortVersionString`,
+  `CFBundleVersion`); no separator of any system is stored.
+- **Derived — three spellings, one module (`release_base.py`), each used
+  only where its system reads it:**
+
+  | system | function | spelling | where it is used |
+  | --- | --- | --- | --- |
+  | files | `file_version(version, build)` | `0.2.7-2` | archive and installer names, store keys, the tag, `latest.txt`, the website's document, the documentation |
+  | Python | `python_version(version, build)` | `0.2.7.post2` | `[project] version` (generated) → the package's metadata → `crystal-lattice --version` |
+  | semver | `semver_version(version, build)` | `0.2.7+2` | provided for the products that need it; the tool uses none of it |
+
+  A first build (`build = 1`) spells `0.2.7` in all three.
+- **Readers.** `read_stored(text) -> (version, build)` reads the two lines
+  of the table; `declared_version(repo, commit)` reads them at the commit
+  (`git show`) and returns the file spelling, so `release_cli.py`,
+  `build_store.py`, the website document, `latest.txt`, the tag and the
+  verification do not change. `parse_version(text)` stays the parser of the
+  *file* spelling (names, `--version` arguments, `latest.txt`), with
+  `build_number(text)` as its helper.
+- **The bump script.** `bump_version.py --bump major|minor|patch` raises the
+  version and sets `build = 1`; `--bump build` raises the build. Both rewrite
+  the generated `[project] version` and sync the documentation with the file
+  spelling as today (the documentation carries the version without the
+  build; a string followed by `-N` is left alone, as before).
+- **The check.** `plan` refuses a commit whose generated `[project] version`
+  is not the pair's Python spelling — "the Python spelling is stale: run
+  `cli:release:version` or `cli:release:build-number`" — so a hand edit
+  cannot ship a `--version` that lies. A unit test checks the working tree.
+- **Nothing published changes.** For `0.2.7` build `2` every published name,
+  key, tag, marker and document stays what it is; a test maps the released
+  pair to the released spellings.
+- **Manage and the desktop** import the CLI's `release_base` already
+  (Manage's `release.py` puts the tool's scripts folder on its path); when
+  their tasks adopt a build they store their own pair and call the three
+  functions — no second implementation.
+
+### Requirements added 2026-12-30
+
+- [x] RBC-132 The tool declares its release as two fields in one place —
+  `version` (`X.Y.Z`) and `build` (a positive integer) under
+  `[tool.crystal-lattice]` in `application/python/pyproject.toml` — and
+  nothing else stores either.
+- [x] RBC-133 Each system's spelling is derived by one module and read only
+  by that system: files, URLs, keys, the tag, `latest.txt` and the website's
+  document carry `X.Y.Z-N` (no `N` for the first build); Python's metadata
+  carries `X.Y.Z.postN`, generated into `[project] version`, and the
+  installed program reports it; semver's `X.Y.Z+N` is provided for the
+  products that need it.
+- [x] RBC-134 `cli:release:version` raises the version and resets the build;
+  `cli:release:build-number` raises the build; both regenerate the Python
+  spelling and leave the documentation as before. `plan` refuses a commit
+  whose generated spelling is stale.
+- [x] RBC-135 A release's published names do not change: for the same pair
+  the file spelling, the tag, `latest.txt` and the website's document are
+  what 0.2.7-2 has.
+- [x] RBC-136 The model is documented where the version was: the tool's
+  release page, its README, the repository's release page, the tool's
+  specification, and the portable specification (REL-037 kept; REL-040 new:
+  the stored pair, the three spellings, and the rule that a product whose
+  updater follows semver precedence bumps the version for a build that must
+  reach its users).
+
+### Implementation decisions and open questions
+
+- D-78-5 The stored form is the pair in a `[tool.crystal-lattice]` table of
+  `pyproject.toml`, not a file of its own; `[project] version` is generated
+  and guarded (the user, 2026-12-30: "Version OK").
+- D-78-6 Python's spelling is the post-release `X.Y.Z.postN` — setuptools
+  keeps it verbatim and it sorts after `X.Y.Z` — not the local version
+  `+N`, which pip's resolver ignores on an index.
+- D-78-7 The semver spelling is `X.Y.Z+N`; semver's precedence ignores build
+  metadata, so an updater that follows it does not offer build 2 to a user
+  on 0.2.7. The rule for updaters is the specification's (RBC-136); the tool
+  has no updater and uses none of it.
+- D-78-1 (the string `X.Y.Z-N` as the one place) is superseded by D-78-5 to
+  D-78-7 (2026-12-30, executed); its `-` remains the file spelling, as a
+  derived form.
+- Q-78-1 (open, Manage's and the desktop's tasks, Q-75-2): where each stores
+  its pair when it adopts a build (Manage: its Tauri configuration or its
+  manifest; the desktop: `marketing_version` and `build_number`, a pair
+  already), and what its updater does with the semver rule.
+
+### Documentation
+
+- `application/python/docs/development/releases.md`: the version section
+  (the pair, the spellings table, what `--version` reports), a
+  troubleshooting row for the stale spelling.
+- `application/python/README.md`, `docs/development/releases.md`: the
+  sentence on the version.
+- `application/python/docs/development/specifications/release/`:
+  CLIREL-041 reworded to the pair and the spellings; a row for the stale
+  check; `index.md` where it describes the version.
+- `docs/development/specifications/release/`: REL-040 new; `index.md`
+  sources (the decisions).
+- Manage's application page: one sentence — it declares `X.Y.Z` only today
+  and will use the shared functions when it adopts a build (its own task).
+- The task file: decisions, Implementation Notes, Completion Notes.
+
+### Task checklist
+
+- [x] 1. `release_base.py`: `read_stored`, `file_version`, `python_version`,
+  `semver_version`; `declared_version` over the pair; `parse_version` and
+  `build_number` kept as the file spelling's helpers; the docstring says
+  what is stored and what is derived.
+- [x] 2. `pyproject.toml`: the table; `[project] version` generated, with
+  its comment.
+- [x] 3. `bump_version.py`: the pair, the regeneration, the doc sync
+  unchanged.
+- [x] 4. `release_cli.py`: `plan`'s stale check and its message.
+- [x] 5. Tests: `test_release_versions.py` (the spellings for builds 1, 2
+  and 12; `read_stored`; the released pair's names), `test_bump_version`
+  (both bumps write the pair and the generated field; the doc sync
+  unchanged), `test_release_cli.py` (`plan` refuses a stale spelling); the
+  existing suites green.
+- [x] 6. The documentation above; the specification rows.
+- [x] 7. Verify (below); commit; push `main`, `develop` and the task branch;
+  fast-forward the main checkout and the Manage worktree.
+- [x] 8. Completion Notes; the requirements checked with their evidence;
+  D-78-1 marked superseded.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-132 | `test_release_versions.py`: the table holds the two fields and `[project] version` equals the derived spelling (fails when either is edited alone); `plan` on the head commit |
+| RBC-133 | the spelling table test (builds 1, 2, 12); after `pip install -e application/python` into the worktree's environment, `crystal-lattice --version` prints `0.2.7.post2`; `cli:release:plan` prints `0.2.7-2` |
+| RBC-134 | `test_bump_version` (version bump resets the build; build bump leaves the version and the docs; both regenerate the field); the `plan` refusal test |
+| RBC-135 | the released-pair test (`0.2.7`, 2 → `0.2.7-2`, the tag, the marker); `test_release_site.py` and `test_release_checks.py` unchanged and green |
+| RBC-136 | the pages and the specification rows read after the change |
+
+### Additional implementation verification
+
+- `pytest application/python/tests -q` (the default suite) and the focused
+  release suites; ruff; pyright on `release_base.py`, `bump_version.py`,
+  `release_cli.py`; black only where HEAD is clean (`bump_version.py` stays
+  as it is).
+- The archive smoke `test:cli:archive` (builds the runtime archive and runs
+  it) to see the generated metadata inside a real archive.
+
+## Implementation notes: the stored version form (RBC-132 to RBC-136)
+
+**2026-12-30.** Executed as planned, with three readers found on the way
+that took `[project] version` as *the* version and would have spelled a
+build as Python does: `distribution_support.read_project_version` (the
+smoke tests' and the archive builders' names), the publisher's
+`read_project_version` in `deploy/aws-cli-downloads/lib/common.sh` (the
+release workflow's `release.sh`, `promote-github-release.sh` and
+`publish-assets.sh` name the tag and the version with it), and
+`scripts/build_crystal_lattice_binary.py`. All three now read the pair
+through `release_base` (`file_version(stored_version(text))`); the
+publisher imports the module from its own repository (`CLI_DOWNLOADS_DIR`),
+not from `REPO_ROOT`, so the deployment scripts' tests — a temporary
+repository with only a `pyproject.toml` — keep working, and the test
+repository declares a pair.
+
+`plan` and `publish` carry the new check "the Python spelling follows the
+declared release" (second in the list, blocking): `[project] version` must
+equal `python_version(stored_version(...))`; the message names both
+spellings and the two commands. The archive smoke (`test:cli:archive`) was
+not run: the editable install showed the generated metadata
+(`crystal-lattice --version` → `0.2.7.post2`, as the released 0.2.7-2
+reports), and the next release's builds read `[project] version` through
+setuptools exactly as before.
+
+## Completion notes: the stored version form (RBC-132 to RBC-136)
+
+**Outcome.** The tool declares its release once, as `[tool.crystal-lattice]`
+`version = "0.2.7"`, `build = 2` in `application/python/pyproject.toml`;
+`[project] version = "0.2.7.post2"` is generated from the pair and guarded;
+`release_base.py` spells each system's form (`file_version`,
+`python_version`, `semver_version`), and every reader of the version — the
+release driver, the bump script, the smoke tests, the publisher, the binary
+builders — goes through it. Nothing published changes: 0.2.7-2's tag,
+archives, installers, `latest.txt` and website document are what the pair
+spells.
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-132 | `test_the_release_is_stored_once_as_a_pair` (the working tree's file), `test_a_declaration_that_is_not_a_pair_is_refused`; `pyproject.toml` read |
+| RBC-133 | `test_each_system_reads_its_own_spelling_of_the_declared_release` (builds 1, 2, 12); `crystal-lattice --version` → `0.2.7.post2` after `pip install -e application/python`; `read_project_version` → `0.2.7-2` in `distribution_support`, the binary script and `common.sh` |
+| RBC-134 | `test_a_build_bump_raises_the_build_and_leaves_the_version_and_the_docs_alone` (writes `build = 3` and `[project] version = "9.8.7.post3"`), `test_a_version_bump_drops_the_build_and_names_the_documented_version` (`build = 1`, `9.8.8`); `test_a_python_spelling_edited_by_hand_stops_plan_and_release`, `test_the_python_spelling_is_checked_against_the_declared_release` |
+| RBC-135 | `test_the_released_pair_keeps_its_published_names`; `test_release_site.py`, `test_release_checks.py` green unchanged |
+| RBC-136 | `application/python/docs/development/releases.md` (the pair, the spellings table, the troubleshooting row), `application/python/README.md`, `docs/development/releases.md`, the tool's specification (CLIREL-037, -041, -046, -102; `index.md`), the portable specification (REL-037 reworded, REL-040 new; `index.md` sources), Manage's application (MANAGEREL-040: not applicable until it adopts a build) |
+
+**Verification.** Focused suites: 93 passed (`test_release_versions`,
+`test_release_checks`, `test_release_driver`, `test_release_site`,
+`test_release_manage`), 72 passed (`test_cli_download_release_scripts`,
+`test_release_versions`, `test_release_checks`, `test_release_site`), 52
+passed (`test_cli_download_release_scripts`, `test_cli_distribution_runner`
+— the release scripts against a temporary repository that declares a pair);
+ruff clean on every changed file; pyright clean except the pre-existing
+import-resolution findings of `release_cli.py`; black applied to the files
+clean at HEAD (`bump_version.py` and `distribution_support.py` left as
+they were). The application's default suite: see the implementation notes
+of the commit.
+
+**Deviations and findings.** The three additional readers (above) — a
+defect the plan had not seen: with the pair stored, they would have named
+the release `0.2.7.post2`. `Manage` and the desktop keep their version-only
+declarations (Q-78-1 stays theirs).
+
+**Open.** Q-78-1 (where Manage and the desktop store their pair when they
+adopt a build); the first release built from the pair is the next one —
+its `--version` will say `X.Y.Z` for a first build.
+
 ## Post-completion follow-up
 
 - **2026-12-28, the night.** Q-74-1 answered (D-74-1, through the domain).
@@ -2337,7 +2558,11 @@ Status: Approved
   2. **Manage and the desktop on a build number** (their own tasks;
      Q-75-2): semver reads `0.2.7-2` as a pre-release, so an updater that
      follows semver would not offer it to users on `0.2.7` — the spelling
-     for those products is to be decided before they adopt one.
+     for those products is to be decided before they adopt one. *(Later the
+     same day: the user agreed that the version is stored as two fields and
+     spelled per system — the plan "the stored version form and its
+     spellings" above, D-78-5 to D-78-7; semver's `+N` and the updater rule
+     are the specification's.)*
   3. **The desktop's release on the mechanism** (still two-stage; its build
      number is not declared by the commit).
   4. The user's develop checkout holds three local commits of their own

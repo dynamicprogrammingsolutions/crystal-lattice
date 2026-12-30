@@ -47,13 +47,18 @@ product. Each product declares its version in one place and bumps it with
 one script: `cli:release:version` for the tool, `manage:release:version` for
 the application.
 
-The tool's version carries a build number: `0.2.7` is the first build of
-the version, `0.2.7-2` its second — made when something small changed that
-does not deserve a new version (`npm run cli:release:build-number`; the
-version bump starts the builds again). The tag, the file names and
-`latest.txt` carry it; the program's `--version` spells it as Python does a
-post-release (`0.2.7.post2`). The separator is `-`, not semver's `+`: the
-download domain does not serve a `+` in a URL (2026-12-29).
+A release is declared as a version and a build — the model macOS and iOS
+use — and each system reads its own spelling of the pair, derived by
+`application/python/scripts/release_base.py`: files, URLs, the tag and the
+download domain carry `0.2.7-2` (a first build is `0.2.7`); Python's
+metadata, and so the program's `--version`, `0.2.7.post2`; semver
+`0.2.7+2`, which semver's precedence ignores, so a product whose builds
+must reach its users through an updater bumps the version instead. The
+tool declares the pair in `[tool.crystal-lattice]` of its
+`pyproject.toml`; `npm run cli:release:build-number` raises the build, and
+the version bump starts the builds again. The file spelling uses `-`, not
+semver's `+`: the download domain does not serve a `+` in a URL
+(2026-12-29).
 
 **The release environment.** Nothing of the machine a release runs on is in
 the repository, and nothing has to be exported by hand: each program's

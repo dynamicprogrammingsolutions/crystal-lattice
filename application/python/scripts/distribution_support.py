@@ -7,10 +7,7 @@ import platform
 import shutil
 from typing import Mapping
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python 3.10 compatibility
-    import tomli as tomllib  # type: ignore[no-redef]
+from release_base import file_version, stored_version
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,11 +17,12 @@ ARCHIVE_ENV = "CRYSTAL_LATTICE_PYTHON_RUNTIME_ARCHIVE"
 
 
 def read_project_version() -> str:
-    metadata = tomllib.loads(APP_PYPROJECT.read_text(encoding="utf-8"))
-    version = metadata["project"]["version"]
-    if not isinstance(version, str) or not version:
-        raise RuntimeError(f"Could not read project.version from {APP_PYPROJECT}")
-    return version
+    """The release the tool declares, in the spelling of files and names
+    (``X.Y.Z-N``): the version and build of ``[tool.crystal-lattice]``, not
+    the Python spelling that ``[project] version`` carries
+    (``scripts/release_base.py``)."""
+
+    return file_version(stored_version(APP_PYPROJECT.read_text(encoding="utf-8")))
 
 
 def normalize_platform(raw: str) -> str:

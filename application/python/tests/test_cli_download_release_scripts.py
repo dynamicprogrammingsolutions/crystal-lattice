@@ -37,7 +37,8 @@ def _write_test_repo(tmp_path: Path, version: str = "9.8.7") -> Path:
     pyproject = repo / "application" / "python" / "pyproject.toml"
     pyproject.parent.mkdir(parents=True)
     pyproject.write_text(
-        f'[project]\nname = "crystal-lattice-cli"\nversion = "{version}"\n',
+        f'[project]\nname = "crystal-lattice-cli"\nversion = "{version}"\n'
+        f"[tool.crystal-lattice]\nversion = \"{version}\"\nbuild = 1\n",
         encoding="utf-8",
     )
     return repo
@@ -1045,8 +1046,13 @@ def _write_bump_repo(tmp_path: Path, version: str = "9.8.7") -> Path:
     repo = tmp_path / "bump-repo"
     pyproject = repo / "application" / "python" / "pyproject.toml"
     pyproject.parent.mkdir(parents=True)
+    # The release is declared once, as the pair in [tool.crystal-lattice];
+    # [project] version is the Python spelling generated from it (a first
+    # build spells the same X.Y.Z).
     pyproject.write_text(
-        f'[project]\nname = "crystal-lattice-cli"\nversion = "{version}"\n',
+        f'[project]\nname = "crystal-lattice-cli"\nversion = "{version}"\n'
+        f'[project.scripts]\ncrystal-lattice = "agent_terminal_app.__main__:main"\n\n'
+        f'[tool.crystal-lattice]\nversion = "{version}"\nbuild = 1\n',
         encoding="utf-8",
     )
     # The core status line deliberately shares the CLI version string so the
@@ -1108,6 +1114,9 @@ def test_bump_script_updates_pyproject_and_doc_references(tmp_path: Path) -> Non
         encoding="utf-8"
     )
     assert 'version = "9.8.8"' in pyproject
+    # The Python spelling follows the pair: a first build spells X.Y.Z.
+    assert 'version = "9.8.8"\n[project.scripts]' in pyproject
+    assert "build = 1" in pyproject
 
     root_readme = (repo / "README.md").read_text(encoding="utf-8")
     assert "- Terminal CLI package: `crystal-lattice-cli` 9.8.8" in root_readme
@@ -1164,14 +1173,16 @@ def test_a_build_bump_raises_the_build_and_leaves_the_version_and_the_docs_alone
     tmp_path: Path,
 ) -> None:
     """``--bump build``: 9.8.7 -> 9.8.7-2 -> 9.8.7-3; the documentation, which
-    names versions without their builds, is not touched (RBC-128)."""
+    names versions without their builds, is not touched (RBC-128). The pair
+    keeps its version and its build rises; Python's spelling follows
+    (RBC-134)."""
 
     repo = _write_bump_repo(tmp_path)
     before = (repo / "README.md").read_text(encoding="utf-8")
 
     second = _run_bump_script(repo, "--bump", "build")
     assert second.returncode == 0, second.stderr
-    assert "9.8.7 -> 9.8.7-2" in second.stdout
+    assert "9.8.7 -> 9.8.7-2 (Python 9.8.7.post2)" in second.stdout
     assert "README.md" not in second.stdout
 
     third = _run_bump_script(repo, "--bump", "build")
@@ -1181,22 +1192,29 @@ def test_a_build_bump_raises_the_build_and_leaves_the_version_and_the_docs_alone
     pyproject = (repo / "application" / "python" / "pyproject.toml").read_text(
         encoding="utf-8"
     )
-    assert 'version = "9.8.7-3"' in pyproject
+    assert '[tool.crystal-lattice]\nversion = "9.8.7"\nbuild = 3' in pyproject
+    assert (
+        '[project]\nname = "crystal-lattice-cli"\nversion = "9.8.7.post3"' in pyproject
+    )
+    assert "9.8.7-3" not in pyproject
     assert (repo / "README.md").read_text(encoding="utf-8") == before
 
 
 def test_a_version_bump_drops_the_build_and_names_the_documented_version(
     tmp_path: Path,
 ) -> None:
-    """From 9.8.7-3 a version bump makes 9.8.8, and the documentation's 9.8.7
-    — not 9.8.7-3 — is what it replaces; a build written after a version in
-    a document keeps its version."""
+    """From 9.8.7 build 3 a version bump makes 9.8.8 build 1, and the
+    documentation's 9.8.7 — not 9.8.7-3 — is what it replaces; a build
+    written after a version in a document keeps its version."""
 
     repo = _write_bump_repo(tmp_path)
     pyproject = repo / "application" / "python" / "pyproject.toml"
     pyproject.write_text(
-        pyproject.read_text(encoding="utf-8").replace(
-            'version = "9.8.7"', 'version = "9.8.7-3"'
+        pyproject.read_text(encoding="utf-8")
+        .replace("build = 1", "build = 3")
+        .replace(
+            '[project]\nname = "crystal-lattice-cli"\nversion = "9.8.7"',
+            '[project]\nname = "crystal-lattice-cli"\nversion = "9.8.7.post3"',
         ),
         encoding="utf-8",
     )
@@ -1211,7 +1229,9 @@ def test_a_version_bump_drops_the_build_and_names_the_documented_version(
 
     assert result.returncode == 0, result.stderr
     assert "9.8.7-3 -> 9.8.8" in result.stdout
-    assert 'version = "9.8.8"' in pyproject.read_text(encoding="utf-8")
+    text = pyproject.read_text(encoding="utf-8")
+    assert 'version = "9.8.8"\nbuild = 1' in text
+    assert 'version = "9.8.8"\n[project.scripts]' in text
     assert "crystal-lattice-python-runtime-v9.8.8-darwin-arm64.tar.gz" in (
         repo / "application" / "python" / "README.md"
     ).read_text(encoding="utf-8")
@@ -1220,7 +1240,9 @@ def test_a_version_bump_drops_the_build_and_names_the_documented_version(
     assert "runtime-v9.8.7-2-linux-amd64.tar.gz" in text
 
 
-def test_bump_script_rejects_missing_version_line(tmp_path: Path) -> None:
+def test_bump_script_rejects_a_pyproject_without_a_declared_release(
+    tmp_path: Path,
+) -> None:
     repo = tmp_path / "empty-repo"
     pyproject = repo / "application" / "python" / "pyproject.toml"
     pyproject.parent.mkdir(parents=True)
@@ -1229,7 +1251,7 @@ def test_bump_script_rejects_missing_version_line(tmp_path: Path) -> None:
     result = _run_bump_script(repo)
 
     assert result.returncode != 0
-    assert "found 0" in result.stderr
+    assert "declares no release" in result.stderr
 
 
 def test_root_package_json_exposes_the_release_commands_of_both_products() -> None:

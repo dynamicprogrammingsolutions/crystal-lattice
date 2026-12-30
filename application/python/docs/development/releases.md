@@ -62,21 +62,36 @@ or for a target built on the machine without its address. `plan` says the
 same under `checks` and stops nothing. The format is a list of assignments
 as a shell would read them (`scripts/release_environment.py`).
 
-The version is the commit's `application/python/pyproject.toml`:
-`X.Y.Z`, or `X.Y.Z-N` for the `N`-th build of a version. Set it before the
-commit is merged: `npm run cli:release:version` bumps the patch part and
-the documentation's references to it (edit it yourself for a minor or a
-major bump), and `npm run cli:release:build-number` raises the build and
-leaves the version and the documentation alone — for a minor adjustment
-that does not deserve a new version. The tag, the archive and installer
-names and `latest.txt` carry the build (`crystal-lattice-cli-v0.2.7-2`); the
-website's document names it as `buildNumber`. The program's `--version`
-carries it as Python spells a post-release (`0.2.7.post2` for `0.2.7-2`):
-a package's metadata normalizes the hyphen. The separator is `-` because
-the download domain answered 403 for a `+` in a URL (2026-12-29). A release
-tags the commit it was built from, so a version
-and build that are already released cannot be released again from another
-commit: `plan` says so.
+The release is declared once, in the commit's
+`application/python/pyproject.toml`, as two fields under
+`[tool.crystal-lattice]`: a version (`X.Y.Z`) and a build (1 for the first
+build of the version) — the model macOS and iOS use. Nothing else is
+stored; each system reads a spelling derived from the pair
+(`application/python/scripts/release_base.py`):
+
+| system | spelling | where |
+| --- | --- | --- |
+| files | `0.2.7-2` | the tag, archive and installer names, store keys, `latest.txt`, the website's document, these pages |
+| Python | `0.2.7.post2` | `[project] version` (generated from the pair) and so the program's `--version` |
+| semver | `0.2.7+2` | provided for the products that need it; the tool uses none of it |
+
+A first build carries no number anywhere (`0.2.7`). The file spelling uses
+`-` because the download domain answered 403 for a `+` in a URL
+(2026-12-29); Python's is a post-release, which setuptools keeps verbatim;
+semver's is build metadata, which semver's precedence ignores — an updater
+that follows semver does not offer build 2 to a user on `0.2.7`, so a
+product whose builds must reach its users bumps the version instead.
+
+Set the pair before the commit is merged: `npm run cli:release:version`
+bumps the patch part, starts the builds again at 1 and updates the
+documentation's references to the version (edit the pair yourself for a
+minor or a major bump), and `npm run cli:release:build-number` raises the
+build and leaves the version and the documentation alone — for a minor
+adjustment that does not deserve a new version. Both write `[project]
+version` as the pair spells it; `plan` refuses a commit whose field was
+edited by hand (see Troubleshooting). A release tags the commit it was
+built from, so a version and build that are already released cannot be
+released again from another commit: `plan` says so.
 
 ## The steps
 
@@ -177,6 +192,7 @@ domain.
 | What you see | Why | What to do |
 | --- | --- | --- |
 | `the tag … names another commit … bump it before building, or release that commit again with --sha …` | The commit declares a version that another commit already released | For a new build, `npm run cli:release:version`, commit, build again. To repeat the release of the tagged commit (a run that failed after the tag was pushed), `npm run cli:release:publish -- --sha <that commit>` |
+| `the Python spelling is stale: [project] version says '…', the declared release … spells it …` | `[project] version` in `pyproject.toml` was edited by hand, or the pair in `[tool.crystal-lattice]` was, and the generated field no longer follows it; a release would ship a program whose `--version` lies | Run `npm run cli:release:version` or `npm run cli:release:build-number`, or write the field as the message says; commit; `plan` again |
 | `the origin of … could not be asked for the tag` | `git ls-remote` failed: no network, or no right to read the origin | Fix the connection or the credential; `plan` again |
 | `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST, CRYSTAL_LATTICE_WINDOWS_BUILD_USER are not set` | Neither the process nor `cli-release.env` names the machine | Put them in `~/.config/crystal-lattice/windows-build.env`, or give `--machine user@host` |
 | `no machine is named for windows-arm64` | The environment names no build machine | Start the machine and set `CRYSTAL_LATTICE_WINDOWS_BUILD_HOST` and `_USER`, or pass `--machine user@host` |
