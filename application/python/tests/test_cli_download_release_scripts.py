@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -1549,3 +1550,112 @@ def test_the_desktop_workflow_takes_its_version_from_the_lane_and_publishes_the_
     assert "gh workflow run deploy-static-sites.yml --ref main" in workflow
     # The verdict is read from the publisher's own line.
     assert "s/^The website's desktop document: //p" in workflow
+
+
+# --- What a workflow's steps may name ------------------------------------------------
+
+MANAGE_RELEASE_WORKFLOW = (
+    ROOT / ".github" / "workflows" / "release-crystal-lattice-manage.yml"
+)
+MANAGE_BUILD_WORKFLOW = (
+    ROOT / ".github" / "workflows" / "build-crystal-lattice-manage.yml"
+)
+RELEASE_WORKFLOWS = (
+    RELEASE_WORKFLOW,
+    BUILD_WORKFLOW,
+    MANAGE_RELEASE_WORKFLOW,
+    MANAGE_BUILD_WORKFLOW,
+)
+#: What the runner and the actions set for a step, beyond the workflow's
+#: own `env`: families by prefix, and names whole.
+RUNNER_FAMILIES = ("GITHUB_", "RUNNER_", "AWS_", "ACTIONS_")
+RUNNER_NAMES = frozenset(
+    (
+        "ImageOS",
+        "ImageVersion",
+        "pythonLocation",
+        "Python_ROOT_DIR",
+        "Python2_ROOT_DIR",
+        "Python3_ROOT_DIR",
+        "PKG_CONFIG_PATH",
+        "LD_LIBRARY_PATH",
+        "AGENT_TOOLSDIRECTORY",
+        "DEBIAN_FRONTEND",
+        "CI",
+        "PATH",
+        "HOME",
+        "PWD",
+        "SHELL",
+        "USER",
+        "TEMP",
+        "TMP",
+        "BASH_SOURCE",
+        "BASH_VERSION",
+        "FUNCNAME",
+        "LINENO",
+        "RANDOM",
+        "UID",
+        "PPID",
+        "SECONDS",
+        "IFS",
+        "OPTIND",
+        "OPTARG",
+    )
+)
+VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
+
+def _variables_nothing_sets(workflow: Path) -> list[str]:
+    """For each step that runs a shell script, the variables it names that
+    nothing sets: not the step, its job, the workflow, the runner or an
+    action, and not the script itself. A step on a Windows runner without
+    `shell` is PowerShell's, where `$name` is PowerShell's own."""
+
+    import yaml
+
+    document = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    whole = set((document.get("env") or {}).keys())
+    findings: list[str] = []
+    for job_name, job in document.get("jobs", {}).items():
+        job_env = whole | set((job.get("env") or {}).keys())
+        on_windows = "windows" in str(job.get("runs-on", ""))
+        for step in job.get("steps", []):
+            run = step.get("run")
+            if not run:
+                continue
+            shell = step.get("shell") or ("pwsh" if on_windows else "bash")
+            if any(part in shell for part in ("pwsh", "powershell", "cmd")):
+                continue
+            text = re.sub(r"\$\{\{.*?\}\}", "", run, flags=re.S)
+            script_sets = set(
+                re.findall(
+                    r"^\s*(?:export\s+|local\s+|readonly\s+)?([A-Za-z_][A-Za-z0-9_]*)=",
+                    text,
+                    flags=re.M,
+                )
+            )
+            script_sets |= set(
+                re.findall(r"\b(?:for|read)\s+([A-Za-z_][A-Za-z0-9_]*)\b", text)
+            )
+            given = job_env | set((step.get("env") or {}).keys()) | script_sets
+            for named in sorted(
+                {(m.group(1) or m.group(2)) for m in VARIABLE.finditer(text)}
+            ):
+                if named in given or named in RUNNER_NAMES:
+                    continue
+                if named.startswith(RUNNER_FAMILIES):
+                    continue
+                findings.append(f"{job_name} / {step.get('name', '?')}: ${named}")
+    return findings
+
+
+def test_a_workflow_step_names_no_variable_that_nothing_sets() -> None:
+    """Both release workflows passed the website's publisher a
+    ``$cli_BASE_URL`` and a ``$manage_BASE_URL`` that nothing sets: the
+    publisher saw no base URL and no file, and stopped (2026-12-29, run
+    52691481960, after two releases had already published everything else).
+    A variable a step names is set by the step, its job, the workflow, the
+    runner or an action, or the step does not run as written."""
+
+    for workflow in RELEASE_WORKFLOWS:
+        assert _variables_nothing_sets(workflow) == [], workflow.name

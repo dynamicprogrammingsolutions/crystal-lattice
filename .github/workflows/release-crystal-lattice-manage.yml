@@ -175,7 +175,7 @@ jobs:
           result="$(bash deploy/aws-cli-downloads/publish-website-release.sh \
             --bucket "$CLI_DOWNLOADS_BUCKET" \
             --distribution-id "$CLI_DOWNLOADS_CLOUDFRONT_DISTRIBUTION_ID" \
-            --base-url "$manage_BASE_URL" \
+            --base-url "$MANAGE_DOWNLOADS_BASE_URL" \
             "landing_page/src/content/releases/manage.yaml" | tail -n 1)"
           echo "The website's manage document: $result"
           if [ "$result" = "changed" ]; then
