@@ -1014,3 +1014,38 @@ def test_what_the_website_says_is_unsigned_is_read_from_the_built_files(
 
     monkeypatch.setattr(manage, "signature_of", lambda path, kind: "signed")
     assert written() == []
+
+
+def test_the_application_s_base_is_where_its_files_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A workflow gives `MANAGE_DOWNLOADS_BASE_URL`, the application's base;
+    the default is the same shape, and the current marker is read beside the
+    files. The tool's command looked under the tool's path twice on
+    2026-12-29 (run 52634324844); this one had the same two readings."""
+
+    assert (
+        manage.looked_up_base_url("prod", {})
+        == "https://download.crystallattice.dev/crystal-lattice-manage"
+    )
+    assert manage.looked_up_base_url("test", {}) == (
+        "https://download.crystallattice.dev.dynamicprogrammingsolutions.com"
+        "/crystal-lattice-manage"
+    )
+    given = {
+        "MANAGE_DOWNLOADS_BASE_URL": "https://download.example/crystal-lattice-manage"
+    }
+    assert (
+        manage.looked_up_base_url("prod", given) == given["MANAGE_DOWNLOADS_BASE_URL"]
+    )
+
+    asked: list[str] = []
+
+    def probe(url: str) -> str:
+        asked.append(url)
+        return '{"version": "0.2.5"}'
+
+    monkeypatch.setattr(manage, "probe_text", probe)
+    base = "https://download.example/crystal-lattice-manage"
+    assert manage.current_version_at(base) == "0.2.5"
+    assert asked == [f"{base}/latest.json"]

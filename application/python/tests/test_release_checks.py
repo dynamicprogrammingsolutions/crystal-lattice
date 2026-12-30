@@ -4,6 +4,7 @@ through a real HTTP server on loopback."""
 
 from __future__ import annotations
 
+import argparse
 import http.server
 from pathlib import Path
 import subprocess
@@ -277,7 +278,7 @@ class Domain(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path.endswith("latest.txt"):
+        if self.path == "/crystal-lattice-cli/latest.txt":  # beside the files
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"crystal-lattice-cli-v0.2.5\n")
@@ -311,10 +312,33 @@ def test_the_look_at_a_domain_reads_what_it_serves(domain: str) -> None:
     assert (
         release_base.http_status(f"{domain}/crystal-lattice-cli/v0.2.6-x.tar.gz") == 404
     )
-    assert release_cli.current_version_at(domain) == "0.2.5"
+    # The base is the tool's: the current marker is read beside the files,
+    # never under the tool's path a second time (2026-12-29, run 52634324844).
+    assert release_cli.current_version_at(f"{domain}/crystal-lattice-cli") == "0.2.5"
+    assert release_cli.current_version_at(domain) is None
     # Nothing listens here: the look says so instead of failing.
     assert release_base.http_status("http://127.0.0.1:9/x") is None
     assert release_cli.current_version_at("http://127.0.0.1:9") is None
+
+
+def test_the_downloads_base_is_the_tool_s_not_the_domain_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The workflow is given the tool's base in `CLI_DOWNLOADS_BASE_URL`; the
+    default is the same shape, so `plan` looks where the workflow looks."""
+
+    monkeypatch.delenv("CLI_DOWNLOADS_BASE_URL", raising=False)
+    prod = argparse.Namespace(profile="prod")
+    test = argparse.Namespace(profile="test")
+    assert (
+        release_cli.download_base_url(prod)
+        == "https://download.crystallattice.dev/crystal-lattice-cli"
+    )
+    assert release_cli.download_base_url(test).endswith(
+        ".dynamicprogrammingsolutions.com/crystal-lattice-cli"
+    )
+    monkeypatch.setenv("CLI_DOWNLOADS_BASE_URL", "https://downloads.example/x/")
+    assert release_cli.download_base_url(prod) == "https://downloads.example/x"
 
 
 def test_the_domains_of_the_profiles_are_the_publishers_defaults() -> None:

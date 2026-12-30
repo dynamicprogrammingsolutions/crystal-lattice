@@ -687,18 +687,23 @@ def missing_of(report: dict[str, Any]) -> list[str]:
 
 
 def looked_up_base_url(profile: str, environ: dict[str, str]) -> str | None:
-    """The domain of the profile as far as it can be told without the
-    stack: the variable of a workflow, else the domain each profile is
-    known by (the tool's command keeps the table)."""
+    """The application's base, where its files are served, as far as it can
+    be told without the stack: the variable of a workflow, else under the
+    application's path on the domain each profile is known by (the tool's
+    command keeps the table). The domain alone was returned before
+    2026-12-29, and a workflow gave the application's base: the same command
+    then looked for the files under the application's path twice."""
 
     given = environ.get("MANAGE_DOWNLOADS_BASE_URL")
-    return given or driver.DOMAIN_OF_PROFILE.get(profile)
+    domain = driver.DOMAIN_OF_PROFILE.get(profile)
+    return given or (f"{domain}/{PRODUCT}" if domain else None)
 
 
 def current_version_at(base_url: str) -> str | None:
-    """The version the domain's `latest.json` names, or nothing."""
+    """The version the domain's `latest.json`, beside the files, names, or
+    nothing."""
 
-    shown = probe_text(f"{base_url}/crystal-lattice-manage/latest.json")
+    shown = probe_text(f"{base_url}/latest.json")
     if not shown or not shown.strip():
         return None
     try:
@@ -768,8 +773,7 @@ def preflight(
         tag_on_origin=lambda: driver.remote_tag(repo, tag_of(version)),
         base_url=base,
         # A file the version publishes, by the publisher's own naming.
-        first_file="crystal-lattice-manage/"
-        + published_name(version, "macos", "app", "disk-image"),
+        first_file=published_name(version, "macos", "app", "disk-image"),
         current_version=lambda: current_version_at(base) if base else None,
         to_build=to_build,
         probe=lambda where, target: looks_ready(where, target, args),

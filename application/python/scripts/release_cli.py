@@ -775,18 +775,26 @@ def store_report(commit: str, bucket: str) -> dict[str, Any]:
     return build_store.status(commit, bucket=bucket)
 
 
-#: Where the files are served when the stack is not asked: the domain of
-#: each profile, as `deploy/aws-cli-downloads/lib/common.sh` defaults it. A
-#: workflow passes the stack's own value in `CLI_DOWNLOADS_BASE_URL`.
+#: The domain of each profile, as `deploy/aws-cli-downloads/lib/common.sh`
+#: defaults it; the tool's files are served under `/crystal-lattice-cli`
+#: there. A workflow passes the stack's own value, the tool's base, in
+#: `CLI_DOWNLOADS_BASE_URL`.
 DOMAIN_OF_PROFILE = {
     "prod": "https://download.crystallattice.dev",
     "test": "https://download.crystallattice.dev.dynamicprogrammingsolutions.com",
 }
+DOWNLOADS_PATH = "crystal-lattice-cli"
 
 
 def download_base_url(args: argparse.Namespace) -> str:
-    environ = os.environ
-    base = environ.get("CLI_DOWNLOADS_BASE_URL") or DOMAIN_OF_PROFILE[args.profile]
+    """Where the tool's files are served: the tool's base, its latest.txt
+    beside them. (The domain alone was the default until 2026-12-29, and the
+    workflow was given the tool's base: the same command read
+    `/crystal-lattice-cli/latest.txt` from the first and
+    `/crystal-lattice-cli/crystal-lattice-cli/latest.txt` from the second.)"""
+
+    given = os.environ.get("CLI_DOWNLOADS_BASE_URL")
+    base = given or f"{DOMAIN_OF_PROFILE[args.profile]}/{DOWNLOADS_PATH}"
     return base.rstrip("/")
 
 
@@ -819,9 +827,7 @@ def current_version_read(
 
     why = "it names none"
     for attempt in range(1, attempts + 1):
-        shown, error = fetch_text_with_error(
-            f"{base_url}/crystal-lattice-cli/latest.txt"
-        )
+        shown, error = fetch_text_with_error(f"{base_url}/latest.txt")
         if shown and shown.strip():
             return shown.strip().removeprefix(f"{TAG_PREFIX}"), None
         why = f"it could not be read ({error})" if error else "it names none"
