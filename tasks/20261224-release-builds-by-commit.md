@@ -2684,6 +2684,156 @@ the user's next attempt, with the next Manage build). The installer hook is
 exercised by the next Windows build of Manage (D-79-3). The user's test of
 a fresh Windows install of the tool (0.2.7-2) stands.
 
+## Execution plan: the reference instruction tree removed (RBC-141)
+
+Status: Approved (the user, 2026-12-30: "We can simply delete old research
+material. If there is a reconstruction information, it can be preserved the
+plugin docs (yet make sure they do not contain references outside the repo
+where github repo should be referred). Please proceed with this clean up.
+Record everything in the completion notes of the relevant task (this way
+anyone that need to restore the file can do so in from git).")
+
+**Why.** The deepest paths of the tool's archive (169 characters) were all
+one directory, `application/python/agent_terminal_app/default_config/system_messages/reference/instructions/`,
+shipped three times (507 files, 4.3 MB). Measured file by file, it held two
+different things: the Codex part (115 files), a hand-maintained copy of the
+assets under `default_config/codex/` — 113 byte-identical, none unique, its
+README older than the assets', `gpt-5/instructions_default.md` still with
+the wording the asset had corrected on 2026-04-05, and no `gpt-5.5/` — and
+the vendors' kits (54 files: Gemini, Qwen, Grok, Kimi), research material
+the runtime templates were derived from in March 2026 (first commits
+`4b7942225`, `075c83b96`), static since, read by no code, with references
+into the vendors' repositories that named no repository and one path of
+this machine.
+
+### Design
+
+- The directory is deleted whole; nothing replaces it in the package, so
+  no packaging exclusion exists to maintain.
+- What is needed to derive the four vendor templates again — the upstream
+  repositories, the files and function anchors, what each upstream does,
+  the fidelity gaps, the placeholders and their rules, Kimi's notes on what
+  to copy, keep or omit — is kept on one page of the system message plugin,
+  `plugins/feature-system-message/docs/development/vendor-system-messages.md`,
+  with every repository named by its GitHub address and no path of a
+  machine. The vendors' text (raw sections, compiled examples) is not kept:
+  it is theirs, in the named repositories.
+- The import workflow stops making a copy: `model-update.md`'s rule, the
+  "with reference copies" sentence of `agent-creation.md`, the assets
+  README's description of where things live, and the five
+  `test_reference_copies_match_assets` tests go; the core test checks the
+  assets' location, that no reference tree remains, and that the page names
+  the four repositories and no machine path.
+
+### Requirements added 2026-12-30
+
+- [x] RBC-141 The reference instruction tree is gone from the application's
+  default configuration and from what ships; the reconstruction information
+  is kept in the system message plugin's development docs with every
+  vendor's repository named and no reference to a path outside the
+  repository; the import workflow and its tests no longer make or compare a
+  copy; the completion notes say what was removed and how to restore it.
+
+### Documentation
+
+- New: `plugins/feature-system-message/docs/development/vendor-system-messages.md`;
+  the plugin's README points at it.
+- Updated: `plugins/openai_responses/docs/development/model-update.md`,
+  `application/python/docs/development/agent-creation.md`,
+  `application/python/agent_terminal_app/default_config/codex/README.md`,
+  the old task's plan item that moved the material there
+  (`tasks/20260614-aws-static-sites-docs-deployment/025-docs-content-cleanup.md`).
+
+### Task checklist
+
+- [x] 1. Delete the directory (169 files).
+- [x] 2. Write the plugin page from the kits' notes; check it for outside
+  references (the Kimi example held a path of this machine; the upstream
+  paths named no repository).
+- [x] 3. The three documents; the five application tests; the core test.
+- [x] 4. Verify (below); the completion notes with the restoration
+  instructions; commit; push.
+
+### Requirement verification
+
+| Requirement | Evidence |
+| --- | --- |
+| RBC-141 | `git grep` finds no path into the tree outside `tasks/`; the wheel built from a clean tree holds no `reference/` file (301 files, 179 under `default_config/`, was 470 and 348); `test_codex_assets_live_under_the_default_config_without_a_reference_copy`, `test_the_vendors_sources_are_named_in_the_system_message_plugin_docs`; the 84 tests of the touched files (`plugins/openai_responses`' own tests were not run: the plugin is not installed in this worktree's environment, and its guide change is read by no test) |
+
+### Additional implementation verification
+
+- A wheel built with a stale `application/python/build/` (ignored, left by
+  earlier builds) still carried the 169 files: setuptools builds a wheel from
+  `build/lib`, where removed files live on. The directory and the egg-info
+  were removed before the wheel that counts; a release builds from a clean
+  workspace and is not exposed to this.
+
+## Completion notes: the reference instruction tree removed (RBC-141)
+
+**Outcome (2026-12-30).** The directory
+`application/python/agent_terminal_app/default_config/system_messages/reference/`
+is deleted — 169 files: `instructions/codex/` (115: the Codex models'
+instruction files, a copy of `default_config/codex/`), `instructions/gemini/`
+(16), `instructions/qwen/` (13), `instructions/grok/` (10),
+`instructions/kimi/` (14) and the index `instructions/README.md`. The
+reconstruction information is kept in
+`plugins/feature-system-message/docs/development/vendor-system-messages.md`.
+In the tool's archive that is −507 files and −4.3 MB (three copies), the
+deepest path 169 → 159 (then the plugin projects' `docs/` and
+`investigation/` folders hold the deepest; the application's own deepest is
+150), paths ≥ 150 characters 219 → 14; for a 16-character Windows account
+the deepest path at the tool's place 245 → 235.
+
+**What was in it, for whoever restores a file.** The Codex part: the
+instruction assets as imported from `openai/codex` up to the `gpt-6.3-astra`
+import (2026-12-12) minus `gpt-5.5`, byte-identical to
+`default_config/codex/` except its `README.md` (older: one upstream commit,
+the historical upstream path) and `gpt-5/instructions_default.md` (the
+pre-2026-04-05 wording). The vendors' kits: per vendor a `README.md`, the
+raw `template.md` with section placeholders, the raw sections
+(`static-*.md`, `*-section.md`, `working-directory-line.md`,
+`ultimate-reminders.md`, …), `dynamic-elements.md` (every placeholder with
+examples), `compiled.md` (a worked example of the vendor's whole prompt),
+`agent-notes.md` (sources and notes), and for Kimi `reconstruction-notes.md`.
+Their content is the vendors' (Gemini CLI, Qwen Code, the community Grok
+CLI, Kimi CLI's Python implementation), as read in March 2026.
+
+**How to restore.** The files are in git up to commit `5c7718ae6`
+(2026-12-30, the commit before the removal). One file:
+`git show 5c7718ae6:application/python/agent_terminal_app/default_config/system_messages/reference/instructions/<vendor>/<name>`
+— the whole tree: `git checkout 5c7718ae6 -- application/python/agent_terminal_app/default_config/system_messages/reference/`.
+The kits first entered the repository in `4b7942225` (2026-03-16, "system
+instructions") and `075c83b96` (2026-03-20, "kimi-system-messages-2"); the
+Codex archive was last extended by `46e9a4009` (2026-12-12, the
+`gpt-6.3-astra` import); the directory was last renamed by `11a781dd4`
+(2026-12-23, `reference/default-system-instructions/` →
+`reference/instructions/`). A restored tree must stay out of the package
+data (`pyproject.toml`, `[tool.setuptools.package-data]`) and of the
+packager's copies, or it ships again.
+
+**What changed with it.** Tests: `test_reference_copies_match_assets` and
+the `REFERENCE_CODEX_DIR` constant removed from five
+`application/python/tests/test_default_config_codex_*_instruction_selection.py`;
+`core/python/tests/test_default_system_instructions_docs.py` lost its
+reference-root constant and its four vendor-artifact tests and the test
+that fixed the archive's location under the reference material (the
+decision of `tasks/20260614-aws-static-sites-docs-deployment/025`, whose
+plan item now carries a pointer here), and gained the two tests named
+above. Documents: `model-update.md` (the copy rule), `agent-creation.md`
+(the "with reference copies" sentence, and a pointer to the page), the
+assets README (where things live), the plugin README (a pointer).
+
+**Verification.** The 84 tests of the touched files passed; ruff clean on
+them; the wheel from a clean tree: 301 files, none under `reference/`;
+`plugins/openai_responses`' tests not run (the plugin is not installed here; its guide changed by one rule removed);
+`git grep` for the path finds only the two task files and the page's
+description.
+
+**Open.** The two further exclusions proposed with this one are not done:
+the plugin projects' `docs/` and `investigation/` folders (796 files, 12.8
+MB, the deepest paths left), and the application source copy's
+`default_config` (353 files) — the user's to decide.
+
 ## Post-completion follow-up
 
 - **2026-12-28, the night.** Q-74-1 answered (D-74-1, through the domain).

@@ -33,17 +33,6 @@ CONFIG_PATH = (
 CODEX_DIR = (
     ROOT / "application" / "python" / "agent_terminal_app" / "default_config" / "codex"
 )
-REFERENCE_CODEX_DIR = (
-    ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-    / "codex"
-)
 HELPER_PATH = (
     ROOT
     / "application"
@@ -203,20 +192,6 @@ def test_gpt_6_astra_template_is_distinct_from_gpt_56_family() -> None:
     # The GPT-6 template opens with the GPT-6 identity line, not GPT-5.
     assert "based on GPT-6" in astra
     assert "based on GPT-5" not in astra
-
-
-def test_reference_copies_match_assets() -> None:
-    ref_dir = REFERENCE_CODEX_DIR / "gpt-6-astra"
-    for name in (
-        f"instructions_default.{GPT_6_ASTRA_DATE}.md",
-        f"model_messages.instructions_template.{GPT_6_ASTRA_DATE}.md",
-        f"model_messages.instructions_variables.{GPT_6_ASTRA_DATE}.json",
-        f"model_messages.persistent_instructions.{GPT_6_ASTRA_DATE}.md",
-    ):
-        asset_bytes = (CODEX_DIR / "gpt-6-astra" / name).read_bytes()
-        ref_bytes = (ref_dir / name).read_bytes()
-        assert asset_bytes == ref_bytes, name
-
 
 def test_gpt_6_astra_row_precedes_gpt_56_rows() -> None:
     rows = _load_codex_rows()

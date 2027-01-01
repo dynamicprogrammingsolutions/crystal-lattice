@@ -33,17 +33,6 @@ CONFIG_PATH = (
 CODEX_DIR = (
     ROOT / "application" / "python" / "agent_terminal_app" / "default_config" / "codex"
 )
-REFERENCE_CODEX_DIR = (
-    ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-    / "codex"
-)
 HELPER_PATH = (
     ROOT
     / "application"
@@ -210,20 +199,6 @@ def test_gpt_61_sol_template_is_distinct_from_other_families() -> None:
     assert all(sol61 != other for other in others)
     # The rest of the GPT-6 family remains pairwise distinct.
     assert len(set(others[:3])) == 3
-
-
-def test_reference_copies_match_assets() -> None:
-    ref_dir = REFERENCE_CODEX_DIR / "gpt-6.1-sol"
-    for name in (
-        f"instructions_default.{GPT_61_DATE}.md",
-        f"model_messages.instructions_template.{GPT_61_DATE}.md",
-        f"model_messages.instructions_variables.{GPT_61_DATE}.json",
-        f"model_messages.persistent_instructions.{GPT_61_DATE}.md",
-    ):
-        asset_bytes = (CODEX_DIR / "gpt-6.1-sol" / name).read_bytes()
-        ref_bytes = (ref_dir / name).read_bytes()
-        assert asset_bytes == ref_bytes, name
-
 
 def test_gpt_61_sol_row_precedes_gpt_6_family_rows() -> None:
     rows = _load_codex_rows()

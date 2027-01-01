@@ -33,17 +33,6 @@ CONFIG_PATH = (
 CODEX_DIR = (
     ROOT / "application" / "python" / "agent_terminal_app" / "default_config" / "codex"
 )
-REFERENCE_CODEX_DIR = (
-    ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-    / "codex"
-)
 HELPER_PATH = (
     ROOT
     / "application"
@@ -227,15 +216,3 @@ def test_connector_and_plugin_placeholders_are_kept_verbatim() -> None:
     assert GPT_6_CONNECTOR_PLACEHOLDER in text
     assert GPT_63_PLUGIN_PLACEHOLDER in text
 
-
-def test_reference_copies_match_assets() -> None:
-    ref_dir = REFERENCE_CODEX_DIR / MODEL
-    for name in (
-        f"instructions_default.{DEC_2026_DATE}.md",
-        f"model_messages.instructions_template.{DEC_2026_DATE}.md",
-        f"model_messages.instructions_variables.{DEC_2026_DATE}.json",
-        f"model_messages.persistent_instructions.{DEC_2026_DATE}.md",
-    ):
-        asset_bytes = (CODEX_DIR / MODEL / name).read_bytes()
-        ref_bytes = (ref_dir / name).read_bytes()
-        assert asset_bytes == ref_bytes, name

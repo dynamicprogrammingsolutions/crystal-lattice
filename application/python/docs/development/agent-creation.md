@@ -73,10 +73,12 @@ Instruction text for Codex-family models is imported from the upstream
 entries also carried `base_instructions` and personality
 `instructions_variables`, which upstream has since removed.
 
-Assets live under `default_config/codex/<model-id>/`, with reference copies
-under
-`default_config/system_messages/reference/instructions/codex/<model-id>/`.
-`default_config/codex/README.md` records the upstream commit for each import.
+Assets live under `default_config/codex/<model-id>/` only — the reference
+copies kept beside them until 2026-12-30 were removed, and an import no
+longer makes any. `default_config/codex/README.md` records the upstream
+commit for each import. (The sources of the Gemini, Qwen, Grok and Kimi
+templates are recorded in the system message plugin's development docs,
+`plugins/feature-system-message/docs/development/vendor-system-messages.md`.)
 
 ### Date-versioned developer message files
 

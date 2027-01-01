@@ -1,10 +1,9 @@
 # Codex Default System Instructions
 
-This directory contains the model instruction strings bundled with the **Codex CLI** project.
-
-It was moved from `docs/codex-default-instructions/` into the application-local
-reference archive at
-`application/python/agent_terminal_app/default_config/system_messages/reference/instructions/codex/`.
+This directory contains the model instruction strings bundled with the **Codex CLI** project,
+as the application's default configuration reads them. It is the only copy:
+the reference archive that was kept beside it until 2026-12-30 was a
+hand-maintained duplicate and was removed.
 
 Sources:
 - Repository: `https://github.com/openai/codex`

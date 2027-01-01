@@ -158,10 +158,10 @@ and family notes.
 
 Import details learned in the 2026-11 update:
 
-- Every dated asset must ALSO be copied byte-identically to the reference
-  archive at
-  `default_config/system_messages/reference/instructions/codex/<model>/`;
-  the selection tests assert asset/reference equality per file.
+- An import writes the dated assets under `default_config/codex/<model>/`
+  only. (Until 2026-12-30 every dated asset was also copied to a reference
+  archive under `default_config/system_messages/reference/`; the copy was
+  removed, and the tests that compared the two with it.)
 - Since upstream removed personality variables, `instructions_default` is
   byte-identical to the raw template; upstream now ships
   `instructions_variables: null`, and imports record the empty object.

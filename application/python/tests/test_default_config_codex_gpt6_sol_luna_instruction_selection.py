@@ -33,17 +33,6 @@ CONFIG_PATH = (
 CODEX_DIR = (
     ROOT / "application" / "python" / "agent_terminal_app" / "default_config" / "codex"
 )
-REFERENCE_CODEX_DIR = (
-    ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-    / "codex"
-)
 HELPER_PATH = (
     ROOT
     / "application"
@@ -241,21 +230,6 @@ def test_gpt_6_family_templates_are_pairwise_distinct() -> None:
         family_text = _instruction_text(model)
         assert sol != family_text
         assert luna != family_text
-
-
-def test_reference_copies_match_assets() -> None:
-    for model in ("gpt-6-sol", "gpt-6-luna"):
-        ref_dir = REFERENCE_CODEX_DIR / model
-        for name in (
-            f"instructions_default.{GPT_6_FAMILY_DATE}.md",
-            f"model_messages.instructions_template.{GPT_6_FAMILY_DATE}.md",
-            f"model_messages.instructions_variables.{GPT_6_FAMILY_DATE}.json",
-            f"model_messages.persistent_instructions.{GPT_6_FAMILY_DATE}.md",
-        ):
-            asset_bytes = (CODEX_DIR / model / name).read_bytes()
-            ref_bytes = (ref_dir / name).read_bytes()
-            assert asset_bytes == ref_bytes, (model, name)
-
 
 def test_gpt_6_family_rows_precede_gpt_6_astra_row() -> None:
     rows = _load_codex_rows()

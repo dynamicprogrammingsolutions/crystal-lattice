@@ -5,175 +5,54 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-REFERENCE_SYSTEM_INSTRUCTIONS_ROOT = (
-    REPO_ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-)
 RUNTIME_SYSTEM_MESSAGES_ROOT = (
     REPO_ROOT / "application" / "python" / "agent_terminal_app" / "system_messages"
 )
 DEFAULT_CONFIG_ROOT = (
     REPO_ROOT / "application" / "python" / "agent_terminal_app" / "default_config"
 )
+VENDOR_SOURCES_PAGE = (
+    REPO_ROOT
+    / "plugins"
+    / "feature-system-message"
+    / "docs"
+    / "development"
+    / "vendor-system-messages.md"
+)
 
 
-def test_vendor_instruction_directories_exist() -> None:
-    assert REFERENCE_SYSTEM_INSTRUCTIONS_ROOT.is_dir()
-    assert (REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "README.md").is_file()
+def test_codex_assets_live_under_the_default_config_without_a_reference_copy() -> None:
+    """The Codex instructions the tool sends are the assets under
+    ``default_config/codex``; the reference copy that was kept beside them
+    until 2026-12-30 was a hand-maintained duplicate (it had drifted), and
+    the vendors' reconstruction kits were research material. Both are gone;
+    the completion notes of the release-by-commit task say how to restore
+    them from git."""
 
-    for vendor in ("codex", "gemini", "qwen", "grok", "kimi"):
-        assert (REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / vendor).is_dir(), vendor
-
-
-def test_gemini_docs_have_expected_artifacts() -> None:
-    gemini = REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "gemini"
-    expected = {
-        "README.md",
-        "template.md",
-        "compiled.md",
-        "agent-notes.md",
-        "available-subagents-section.md",
-        "available-skills-section.md",
-        "hook-context-section.md",
-        "workflow-section.md",
-        "yolo-section.md",
-        "sandbox-section.md",
-        "git-section.md",
-        "context-files-section.md",
-        "static-preamble.md",
-        "static-core-mandates.md",
-        "static-operational-guidelines.md",
-        "dynamic-elements.md",
-    }
-    assert expected.issubset({path.name for path in gemini.iterdir() if path.is_file()})
-
-    template = (gemini / "template.md").read_text(encoding="utf-8")
-    assert template.startswith("{{PREAMBLE}}")
-    assert "{{AVAILABLE_SUBAGENTS_SECTION}}" in template
-    assert "{{WORKFLOW_SECTION}}" in template
-    assert "{{CONTEXT_FILES_SECTION}}" in template
-
-    dynamic = (gemini / "dynamic-elements.md").read_text(encoding="utf-8")
-    assert "Example:" in dynamic
-    assert "{{INTERACTION_MODE}}" in dynamic
-
-    compiled = (gemini / "compiled.md").read_text(encoding="utf-8")
-    assert "You are Gemini CLI" in compiled
-    assert "{{" not in compiled
-
-
-def test_qwen_docs_have_expected_artifacts() -> None:
-    qwen = REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "qwen"
-    expected = {
-        "README.md",
-        "template.md",
-        "compiled.md",
-        "agent-notes.md",
-        "sandbox-section.md",
-        "git-section.md",
-        "model-tool-call-examples.md",
-        "user-memory-suffix.md",
-        "static-introduction-and-core-mandates.md",
-        "static-task-management.md",
-        "static-primary-workflows.md",
-        "static-operational-guidelines.md",
-        "dynamic-elements.md",
-    }
-    assert expected.issubset({path.name for path in qwen.iterdir() if path.is_file()})
-
-    template = (qwen / "template.md").read_text(encoding="utf-8")
-    assert template.startswith("{{INTRODUCTION_AND_CORE_MANDATES}}")
-    assert "{{MODEL_TOOL_CALL_EXAMPLES}}" in template
-    assert "{{SANDBOX_SECTION}}" in template
-    assert "{{USER_MEMORY_SUFFIX}}" in template
-
-    dynamic = (qwen / "dynamic-elements.md").read_text(encoding="utf-8")
-    assert "Example:" in dynamic
-    assert "{{TOOL_CALL_EXAMPLE_STYLE}}" in dynamic
-
-    compiled = (qwen / "compiled.md").read_text(encoding="utf-8")
-    assert "You are Qwen Code" in compiled
-    assert "{{" not in compiled
-
-
-def test_grok_docs_have_expected_artifacts() -> None:
-    grok = REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "grok"
-    expected = {
-        "README.md",
-        "template.md",
-        "compiled.md",
-        "agent-notes.md",
-        "available-tools-section.md",
-        "working-directory-line.md",
-        "static-introduction.md",
-        "static-tool-usage-rules.md",
-        "static-workflow-and-response-guidance.md",
-        "dynamic-elements.md",
-    }
-    assert expected.issubset({path.name for path in grok.iterdir() if path.is_file()})
-
-    template = (grok / "template.md").read_text(encoding="utf-8")
-    assert template.startswith("{{INTRODUCTION}}")
-    assert "{{AVAILABLE_TOOLS_SECTION}}" in template
-    assert "{{WEB_AND_REALTIME_CAPABILITIES_SECTION}}" in template
-    assert "{{WORKING_DIRECTORY_LINE}}" in template
-
-    dynamic = (grok / "dynamic-elements.md").read_text(encoding="utf-8")
-    assert "Example:" in dynamic
-    assert "{{WORKING_DIRECTORY_LINE}}" in dynamic
-
-    compiled = (grok / "compiled.md").read_text(encoding="utf-8")
-    assert "You are Grok CLI" in compiled
-    assert "{{" not in compiled
-
-
-def test_kimi_docs_have_expected_artifacts() -> None:
-    kimi = REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "kimi"
-    expected = {
-        "README.md",
-        "template.md",
-        "compiled.md",
-        "agent-notes.md",
-        "reconstruction-notes.md",
-        "dynamic-elements.md",
-        "static-introduction.md",
-        "static-prompt-and-tool-use.md",
-        "static-general-guidelines-for-coding.md",
-        "static-general-guidelines-for-research-and-data-processing.md",
-        "working-environment-section.md",
-        "project-information-section.md",
-        "skills-section.md",
-        "ultimate-reminders.md",
-    }
-    assert expected.issubset({path.name for path in kimi.iterdir() if path.is_file()})
-
-    template = (kimi / "template.md").read_text(encoding="utf-8")
-    assert template.startswith("{{INTRODUCTION}}")
-    assert "{{WORKING_ENVIRONMENT_SECTION}}" in template
-    assert "{{PROJECT_INFORMATION_SECTION}}" in template
-    assert "{{SKILLS_SECTION}}" in template
-
-    dynamic = (kimi / "dynamic-elements.md").read_text(encoding="utf-8")
-    assert "Example:" in dynamic
-    assert "${KIMI_WORK_DIR}" in dynamic
-
-    compiled = (kimi / "compiled.md").read_text(encoding="utf-8")
-    assert "You are Kimi Code CLI" in compiled
-    assert "{{" not in compiled
-
-
-def test_codex_archive_lives_under_system_message_reference_material() -> None:
-    codex = REFERENCE_SYSTEM_INSTRUCTIONS_ROOT / "codex"
+    codex = DEFAULT_CONFIG_ROOT / "codex"
     assert (codex / "README.md").is_file()
     assert (codex / "gpt-5.4" / "instructions_default.md").is_file()
+    assert not (DEFAULT_CONFIG_ROOT / "system_messages" / "reference").exists()
     assert not (REPO_ROOT / "docs" / "codex-default-instructions").exists()
     assert not (REPO_ROOT / "docs" / "default-system-instructions").exists()
+
+
+def test_the_vendors_sources_are_named_in_the_system_message_plugin_docs() -> None:
+    """What the reconstruction kits said about where the Gemini, Qwen, Grok
+    and Kimi templates come from is kept on one page of the system message
+    plugin: every path into a vendor's repository names the repository, and
+    no path of a machine is in it."""
+
+    text = VENDOR_SOURCES_PAGE.read_text(encoding="utf-8")
+    for repository in (
+        "https://github.com/google-gemini/gemini-cli",
+        "https://github.com/QwenLM/qwen-code",
+        "https://github.com/superagent-ai/grok-cli",
+        "https://github.com/MoonshotAI/kimi-cli",
+    ):
+        assert repository in text, repository
+    assert "/Users/" not in text and "/home/" not in text
+    assert "../kimi-cli" not in text
 
 
 def test_runtime_system_message_templates_exist() -> None:

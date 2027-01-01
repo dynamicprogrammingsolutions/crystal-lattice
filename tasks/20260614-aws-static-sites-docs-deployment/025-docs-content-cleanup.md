@@ -98,7 +98,13 @@ Execution approach:
 4. Move `docs/default-system-instructions/` to
    `application/python/agent_terminal_app/default_config/system_messages/reference/default-system-instructions/`,
    because those reconstruction/reference files support the bundled default
-   system-message templates and default configuration.
+   system-message templates and default configuration. *(The directory was
+   removed on 2026-12-30 — the Codex part was a duplicate of
+   `default_config/codex/`, the vendors' kits research material; what is
+   needed to derive the templates again is kept in the system message
+   plugin's development docs. The removal and how to restore the files from
+   git are recorded in the completion notes of
+   `tasks/20261224-release-builds-by-commit.md`.)*
 5. Update direct code, test, and reference-file links affected by those moves:
    `core/python/tests/test_default_system_instructions_docs.py`,
    `application/python/agent_terminal_app/default_config/codex/README.md`,

@@ -268,6 +268,14 @@ See
 [application/python/agent_terminal_app/default_config/config.json](../../application/python/agent_terminal_app/default_config/config.json)
 for a multi-vendor example that follows this pattern.
 
+## Vendor system messages
+
+The application's default system messages for Gemini, Qwen, Grok and Kimi
+(`application/python/agent_terminal_app/system_messages/<vendor>/`) were
+derived from those tools' own prompts. Their sources, the placeholders and
+the rules for each are recorded in
+[docs/development/vendor-system-messages.md](docs/development/vendor-system-messages.md).
+
 ## License
 
 Copyright 2026 Dynamic Programming Solutions Kft.

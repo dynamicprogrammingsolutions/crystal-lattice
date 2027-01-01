@@ -33,17 +33,6 @@ CONFIG_PATH = (
 CODEX_DIR = (
     ROOT / "application" / "python" / "agent_terminal_app" / "default_config" / "codex"
 )
-REFERENCE_CODEX_DIR = (
-    ROOT
-    / "application"
-    / "python"
-    / "agent_terminal_app"
-    / "default_config"
-    / "system_messages"
-    / "reference"
-    / "instructions"
-    / "codex"
-)
 HELPER_PATH = (
     ROOT
     / "application"
@@ -244,23 +233,6 @@ def test_connector_id_placeholder_is_kept_verbatim() -> None:
     for model in NEW_MODELS:
         text = _instruction_text(model)
         assert GPT_6_CONNECTOR_PLACEHOLDER in text, model
-
-
-def test_reference_copies_match_assets() -> None:
-    for model in NEW_MODELS:
-        ref_dir = REFERENCE_CODEX_DIR / model
-        names = [
-            f"instructions_default.{NOV_2026_DATE}.md",
-            f"model_messages.instructions_template.{NOV_2026_DATE}.md",
-            f"model_messages.instructions_variables.{NOV_2026_DATE}.json",
-        ]
-        if model == "gpt-6.1-terra":
-            names.append(f"model_messages.persistent_instructions.{NOV_2026_DATE}.md")
-        for name in names:
-            asset_bytes = (CODEX_DIR / model / name).read_bytes()
-            ref_bytes = (ref_dir / name).read_bytes()
-            assert asset_bytes == ref_bytes, (model, name)
-
 
 def test_new_model_rows_precede_gpt_61_sol_row() -> None:
     rows = _load_codex_rows()
